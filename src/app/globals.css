@@ -11,36 +11,36 @@
 
 @theme {
   /* Core Swatch Colors */
-  --color-ocean-deep: #4E635E;
-  --color-villa-nova: #E2E0C8;
-  --color-siren-song: #A6B49E;
-  --color-big-river:  #818C78;
+  --color-ocean-deep: var(--theme-ocean-deep);
+  --color-villa-nova: var(--theme-villa-nova);
+  --color-siren-song: var(--theme-siren-song);
+  --color-big-river:  var(--theme-big-river);
 
   /* Atmospheric Oceanic Backgrounds */
-  --color-abyssal: #090F0D;
-  --color-abyssal-surface: #101916;
-  --color-abyssal-surface-hi: #162420;
+  --color-abyssal: var(--theme-abyssal);
+  --color-abyssal-surface: var(--theme-abyssal-surface);
+  --color-abyssal-surface-hi: var(--theme-abyssal-surface-hi);
   
   /* Foreground & Text Tokens */
-  --color-foreground: #F4F3EA;
-  --color-foreground-muted: #C0C8C3;
-  --color-foreground-dim: #8A9690;
+  --color-foreground: var(--theme-foreground);
+  --color-foreground-muted: var(--theme-foreground-muted);
+  --color-foreground-dim: var(--theme-foreground-dim);
   
   /* Structural Lines & Glass */
-  --color-line: rgba(226, 224, 200, 0.12);
-  --color-line-hi: rgba(226, 224, 200, 0.25);
-  --color-line-ocean: rgba(78, 99, 94, 0.35);
+  --color-line: var(--theme-line);
+  --color-line-hi: var(--theme-line-hi);
+  --color-line-ocean: var(--theme-line-ocean);
 
   /* Semantic Aliases */
-  --color-background: var(--color-abyssal);
-  --color-surface: var(--color-abyssal-surface);
+  --color-background: var(--theme-abyssal);
+  --color-surface: var(--theme-abyssal-surface);
 
   /* Typography */
   --font-sans: var(--font-geist), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 
   /* Shadows & Volumetric Glows */
-  --shadow-ocean: 0 20px 80px -15px rgba(78, 99, 94, 0.35);
+  --shadow-ocean: 0 20px 80px -15px var(--theme-shadow-ocean);
   --shadow-depth: 0 30px 100px -20px rgba(0, 0, 0, 0.85);
 
   /* Cinematic Easings */
@@ -52,6 +52,40 @@
    ============================================================ */
 
 @layer base {
+  :root {
+    --theme-ocean-deep: #4E635E;
+    --theme-villa-nova: #E2E0C8;
+    --theme-siren-song: #A6B49E;
+    --theme-big-river:  #818C78;
+    --theme-abyssal: #090F0D;
+    --theme-abyssal-surface: #101916;
+    --theme-abyssal-surface-hi: #162420;
+    --theme-foreground: #F4F3EA;
+    --theme-foreground-muted: #C0C8C3;
+    --theme-foreground-dim: #8A9690;
+    --theme-line: rgba(226, 224, 200, 0.12);
+    --theme-line-hi: rgba(226, 224, 200, 0.25);
+    --theme-line-ocean: rgba(78, 99, 94, 0.35);
+    --theme-shadow-ocean: rgba(78, 99, 94, 0.35);
+  }
+
+  .theme-cyber {
+    --theme-ocean-deep: #FF5E00;
+    --theme-villa-nova: #FFFFFF;
+    --theme-siren-song: #FF7700;
+    --theme-big-river:  #33373E;
+    --theme-abyssal: #060709;
+    --theme-abyssal-surface: #111317;
+    --theme-abyssal-surface-hi: #1A1D24;
+    --theme-foreground: #FFFFFF;
+    --theme-foreground-muted: #94A3B8;
+    --theme-foreground-dim: #64748B;
+    --theme-line: rgba(255, 255, 255, 0.1);
+    --theme-line-hi: rgba(255, 94, 0, 0.35);
+    --theme-line-ocean: rgba(255, 94, 0, 0.25);
+    --theme-shadow-ocean: rgba(255, 94, 0, 0.35);
+  }
+
   * {
     border-color: var(--color-line);
     box-sizing: border-box;
@@ -64,6 +98,7 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     scroll-behavior: smooth;
+    transition: background-color 0.4s ease, color 0.4s ease;
   }
 
   html.lenis,
@@ -82,6 +117,54 @@
     overflow-x: hidden;
     margin: 0;
     padding: 0;
+    transition: background-color 0.4s ease, color 0.4s ease;
+  }
+
+  /* Cyber Theme Glass & Surface Overrides (Matching Aegis Stealth Reference) */
+  .theme-cyber .ocean-glass {
+    background: linear-gradient(
+      145deg,
+      rgba(17, 19, 23, 0.85) 0%,
+      rgba(6, 7, 9, 0.95) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 30px 100px -20px rgba(0, 0, 0, 0.98), 0 0 35px rgba(255, 94, 0, 0.15);
+  }
+
+  .theme-cyber .ocean-glass-hi {
+    background: linear-gradient(
+      145deg,
+      rgba(24, 27, 34, 0.92) 0%,
+      rgba(10, 11, 15, 0.98) 100%
+    );
+    border-color: rgba(255, 94, 0, 0.35);
+    box-shadow: 0 25px 80px -15px rgba(0, 0, 0, 0.98), 0 0 45px rgba(255, 94, 0, 0.25);
+  }
+
+  .theme-cyber .cyber-card {
+    background: linear-gradient(
+      155deg,
+      rgba(20, 23, 29, 0.92) 0%,
+      rgba(8, 9, 12, 0.98) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .theme-cyber .cyber-card:hover {
+    border-color: rgba(255, 94, 0, 0.5);
+    box-shadow: 0 25px 70px -15px rgba(0, 0, 0, 0.98), 0 0 45px rgba(255, 94, 0, 0.3);
+  }
+
+  .theme-cyber .villa-tag {
+    background: rgba(255, 94, 0, 0.1);
+    border-color: rgba(255, 94, 0, 0.35);
+    color: #FF7700;
+  }
+
+  .theme-cyber .tech-chip {
+    background: rgba(20, 23, 29, 0.9);
+    border-color: rgba(255, 94, 0, 0.3);
+    color: #FFFFFF;
   }
 
   ::selection {
@@ -214,4 +297,102 @@
 
 .animate-ocean-pulse {
   animation: ocean-wave-pulse 6s ease-in-out infinite;
+}
+
+/* ============================================================
+   Volumetric bloom orb — soft blurred glow placed behind panels
+   ============================================================ */
+
+@utility bloom {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+@utility tech-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: rgba(16, 25, 22, 0.85);
+  border: 1px solid var(--color-line-hi);
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-villa-nova);
+}
+
+@utility cyber-card {
+  background: linear-gradient(
+    155deg,
+    rgba(20, 32, 28, 0.92) 0%,
+    rgba(10, 16, 14, 0.96) 100%
+  );
+  border: 1px solid var(--color-line-hi);
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+
+  &:hover {
+    border-color: rgba(226, 224, 200, 0.4);
+    box-shadow: 0 25px 70px -15px rgba(0, 0, 0, 0.95), 0 0 35px rgba(78, 99, 94, 0.3);
+  }
+}
+
+
+/* ============================================================
+   Shared micro-animations
+   ============================================================ */
+
+@keyframes aelfra-drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+
+/* ============================================================
+   Custom cursor — native cursor hidden only while the custom
+   one is active (fine pointers), text fields keep their caret
+   ============================================================ */
+
+@media (pointer: fine) {
+  html.has-custom-cursor,
+  html.has-custom-cursor body,
+  html.has-custom-cursor a,
+  html.has-custom-cursor button,
+  html.has-custom-cursor [role="button"] {
+    cursor: none;
+  }
+  html.has-custom-cursor input,
+  html.has-custom-cursor textarea,
+  html.has-custom-cursor select,
+  html.has-custom-cursor [contenteditable="true"] {
+    cursor: text;
+  }
+}
+
+/* ============================================================
+   Reduced motion
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
 }

@@ -2,12 +2,14 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useLenis } from "@/components/smooth-scroll-provider";
+import { useScene } from "@/lib/use-scene";
+import { ScrollTrigger } from "@/lib/gsap";
 import { HeroCanvas, STAGE_SCROLL_TARGETS } from "./hero-canvas";
 
 const STAGES = [
   { id: "01", name: "SOVEREIGN SENTINEL", label: "PROLOGUE" },
   { id: "02", name: "ENTERPRISE CRISIS", label: "THE CRISIS" },
-  { id: "03", name: "LINUX KERNEL SANDBOX", label: "MODULE 01" },
+  { id: "03", name: "AELFRA AEGIS (KERNEL)", label: "MODULE 01" },
   { id: "04", name: "AI ONBOARDING RAG", label: "MODULE 02" },
   { id: "05", name: "AUTONOMOUS AI AUDIT", label: "MODULE 03" },
   { id: "06", name: "UNIFIED CONVERGENCE", label: "EPILOGUE" },
@@ -15,6 +17,7 @@ const STAGES = [
 
 export function HeroSection() {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const headlineRef = useRef<HTMLHeadingElement>(null);
   const [activeStage, setActiveStage] = useState(0);
   const lenis = useLenis();
 
@@ -36,6 +39,67 @@ export function HeroSection() {
       window.scrollTo({ top: targetScroll, behavior: "smooth" });
     }
   }
+
+  useScene(wrapperRef, ({ gsap, reduced }) => {
+    ScrollTrigger.refresh();
+
+    if (!reduced && headlineRef.current) {
+      // 1. Headline Scroll-Velocity Stretch
+      const scaleSetter = gsap.quickSetter(headlineRef.current, "scaleY");
+      const clampScale = gsap.utils.clamp(0.98, 1.06);
+
+      ScrollTrigger.create({
+        trigger: wrapperRef.current,
+        start: "top top",
+        end: "bottom bottom",
+        onUpdate: (self) => {
+          const velocity = self.getVelocity();
+          const targetScale = clampScale(1 + Math.abs(velocity / 10000));
+          const tracking = gsap.utils.clamp(-0.02, 0.04, Math.abs(velocity) / 25000);
+
+          gsap.to(headlineRef.current, {
+            letterSpacing: `${tracking}em`,
+            duration: 0.4,
+            ease: "power2.out",
+            overwrite: "auto",
+          });
+
+          scaleSetter(targetScale);
+        },
+      });
+
+      // 2. Stage 0 Morph: Headline scales up & disperses as fly-through begins
+      gsap.to(".hero-intro-content", {
+        scale: 1.15,
+        opacity: 0,
+        filter: "blur(6px)",
+        ease: "power2.inOut",
+        scrollTrigger: {
+          trigger: wrapperRef.current,
+          start: "top top",
+          end: "top -12%",
+          scrub: 0.8,
+        },
+      });
+
+      // 3. Section Zoom-Through Portal Transition at end of Hero journey
+      gsap.fromTo(
+        ".hero-exit-portal",
+        { scale: 0.4, opacity: 0 },
+        {
+          scale: 3.2,
+          opacity: 0.95,
+          ease: "power2.in",
+          scrollTrigger: {
+            trigger: wrapperRef.current,
+            start: "bottom -80%",
+            end: "bottom bottom",
+            scrub: 0.6,
+          },
+        }
+      );
+    }
+  });
 
   return (
     <section
@@ -68,7 +132,7 @@ export function HeroSection() {
 
         {/* Hero Title & Opening CTA Overlay (Stage 0) */}
         <div
-          className={`pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-4 sm:px-6 text-center transition-opacity duration-700 ${
+          className={`hero-intro-content pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-4 sm:px-6 text-center transition-opacity duration-700 ${
             activeStage === 0 ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -77,7 +141,10 @@ export function HeroSection() {
             <span className="truncate text-[8px] sm:text-[11.5px]">SOVEREIGN INTELLIGENCE PLATFORM</span>
           </div>
 
-          <h1 className="display-hero text-villa-nova tracking-tighter drop-shadow-[0_10px_35px_rgba(0,0,0,0.8)]">
+          <h1
+            ref={headlineRef}
+            className="display-hero text-villa-nova tracking-tighter drop-shadow-[0_10px_35px_rgba(0,0,0,0.8)] will-change-transform select-none"
+          >
             AELFRA
           </h1>
 
@@ -101,6 +168,11 @@ export function HeroSection() {
               style={{ animation: "ocean-wave-pulse 1.2s ease-in-out infinite" }}
             />
           </button>
+        </div>
+
+        {/* Section Zoom-Through Portal Overlay (Activated near hero exit) */}
+        <div className="hero-exit-portal pointer-events-none absolute inset-0 z-10 flex items-center justify-center opacity-0">
+          <div className="h-72 w-72 rounded-full border border-siren-song/50 bg-ocean-deep/20 backdrop-blur-md shadow-[0_0_120px_rgba(78,99,94,0.6)]" />
         </div>
 
         {/* Right Nav Stage Selector Dots — scoped to the hero viewport */}

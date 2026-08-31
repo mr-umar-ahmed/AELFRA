@@ -12,12 +12,14 @@ const C = {
   abyssal: "#090F0D",
 };
 
+export const STAGE_SCROLL_TARGETS = [0.0, 0.15, 0.32, 0.48, 0.65, 0.82];
+
 type Props = {
   wrapperRef: RefObject<HTMLDivElement | null>;
   onStageChange?: (stageIndex: number) => void;
 };
 
-// Texture generator helper
+// Texture generator helper for high-clarity HUD badges
 function mkTex(drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, w = 512, h = 512) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -35,7 +37,7 @@ function mkTex(drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => 
 function plane(tex: THREE.Texture, w: number, h: number, depthWrite = false) {
   return new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite })
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite, side: THREE.DoubleSide })
   );
 }
 
@@ -69,207 +71,414 @@ function glowSprite(color: string, size: number, opacity = 0.55) {
   return s;
 }
 
-// ── Draw Functions ──────────────────────────────────────────────────────────
-
-// Stage 1: Sovereign Sentinel Shield & Trident
-function dShield(ctx: CanvasRenderingContext2D) {
-  ctx.save();
-  ctx.translate(256, 256);
-  ctx.strokeStyle = C.villaNova;
-  ctx.lineWidth = 8;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  // Outer Shield
-  ctx.beginPath();
-  ctx.moveTo(0, -180);
-  ctx.bezierCurveTo(70, -150, 130, -140, 180, -140);
-  ctx.lineTo(180, 20);
-  ctx.bezierCurveTo(180, 120, 90, 190, 0, 220);
-  ctx.bezierCurveTo(-90, 190, -180, 120, -180, 20);
-  ctx.lineTo(-180, -140);
-  ctx.bezierCurveTo(-130, -140, -70, -150, 0, -180);
-  ctx.closePath();
-  ctx.fillStyle = "rgba(78, 99, 94, 0.25)";
-  ctx.fill();
-  ctx.stroke();
-
-  // Aelfra Trident Core
-  ctx.beginPath();
-  ctx.moveTo(0, -110);
-  ctx.lineTo(50, 80);
-  ctx.lineTo(0, 40);
-  ctx.lineTo(-50, 80);
-  ctx.closePath();
-  ctx.fillStyle = C.villaNova;
-  ctx.fill();
-  ctx.strokeStyle = C.sirenSong;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  ctx.font = "bold 32px monospace";
-  ctx.fillStyle = C.villaNova;
-  ctx.textAlign = "center";
-  ctx.fillText("SOVEREIGN PERIMETER", 0, 160);
-
-  ctx.restore();
+// Soft round point sprite used for the ambient particle field.
+function particleTexture() {
+  return mkTex((ctx, w, h) => {
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    grad.addColorStop(0, "rgba(226,224,200,0.9)");
+    grad.addColorStop(0.4, "rgba(226,224,200,0.4)");
+    grad.addColorStop(1, "rgba(226,224,200,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  }, 64, 64);
 }
 
-// Stage 2: Enterprise Liability Crisis House
-function dCrisisHouse(ctx: CanvasRenderingContext2D) {
-  ctx.strokeStyle = C.villaNova;
-  ctx.lineWidth = 8;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+/** Drifting silt/plankton particle field */
+function buildParticleField(count: number) {
+  const positions = new Float32Array(count * 3);
+  const speeds = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 26;
+    positions[i * 3 + 1] = Math.random() * 10 - 2;
+    positions[i * 3 + 2] = Math.random() * -260 + 15;
+    speeds[i] = 0.15 + Math.random() * 0.35;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    map: particleTexture(),
+    size: 0.16,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+  const points = new THREE.Points(geo, mat);
+  return { points, positions, speeds, geo };
+}
 
-  ctx.beginPath();
-  ctx.rect(50, 140, 412, 280);
-  ctx.fillStyle = "rgba(16, 25, 22, 0.7)";
-  ctx.fill();
-  ctx.stroke();
+// ── 3D Procedural Model Builders for Each Stage ─────────────────────────────
 
-  // Roof
-  ctx.beginPath();
-  ctx.moveTo(30, 140);
-  ctx.lineTo(256, 30);
-  ctx.lineTo(482, 140);
-  ctx.stroke();
+// Stage 1: 3D Sovereign Sentinel Aegis Gem & Orbiting Rings
+function build3DShield() {
+  const group = new THREE.Group();
 
-  // 3 Threat Windows
-  const windows = ["01 RUNTIME", "02 ATTRITION", "03 FRAUD"];
-  windows.forEach((w, i) => {
-    const x = 80 + i * 130;
-    ctx.beginPath();
-    ctx.rect(x, 180, 90, 100);
-    ctx.strokeStyle = C.sirenSong;
-    ctx.lineWidth = 4;
-    ctx.stroke();
+  // 1. Central 3D Icosahedron Core
+  const coreGeo = new THREE.IcosahedronGeometry(1.3, 0);
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0x162420,
+    emissive: 0x4e635e,
+    emissiveIntensity: 0.6,
+    roughness: 0.2,
+    metalness: 0.8,
+    wireframe: false,
+  });
+  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+  group.add(coreMesh);
 
-    ctx.font = "bold 16px monospace";
-    ctx.fillStyle = C.villaNova;
+  // Wireframe lattice overlay
+  const wireGeo = new THREE.IcosahedronGeometry(1.34, 0);
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0xe2e0c8,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.7,
+  });
+  const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+  group.add(wireMesh);
+
+  // 2. Concentric Orbiting Quantum Rings
+  const ring1Geo = new THREE.TorusGeometry(2.2, 0.04, 16, 64);
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e0c8,
+    emissive: 0xa6b49e,
+    emissiveIntensity: 0.4,
+    roughness: 0.3,
+  });
+  const ring1 = new THREE.Mesh(ring1Geo, ringMat);
+  ring1.rotation.x = Math.PI / 3;
+  group.add(ring1);
+
+  const ring2Geo = new THREE.TorusGeometry(2.7, 0.03, 16, 64);
+  const ring2 = new THREE.Mesh(ring2Geo, ringMat);
+  ring2.rotation.y = Math.PI / 4;
+  group.add(ring2);
+
+  // 3. 4 Orbiting Sentinel Crystals
+  const satGroup = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    const crystalGeo = new THREE.OctahedronGeometry(0.32, 0);
+    const crystalMat = new THREE.MeshBasicMaterial({ color: 0xe2e0c8, wireframe: true });
+    const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+    crystal.position.set(Math.cos(angle) * 3.2, Math.sin(angle) * 3.2, 0);
+    satGroup.add(crystal);
+  }
+  group.add(satGroup);
+
+  // 4. Floating Holographic HUD Badge
+  const hudTex = mkTex((ctx) => {
     ctx.textAlign = "center";
-    ctx.fillText(w, x + 45, 235);
+    ctx.font = "bold 34px monospace";
+    ctx.fillStyle = C.villaNova;
+    ctx.fillText("SOVEREIGN SENTINEL", 256, 200);
+    ctx.font = "bold 20px monospace";
+    ctx.fillStyle = C.sirenSong;
+    ctx.fillText("AELFRA AEGIS KERNEL BOUNDARY", 256, 240);
+  });
+  const hudBadge = plane(hudTex, 4.0, 4.0);
+  hudBadge.position.set(0, -2.4, 0);
+  group.add(hudBadge);
+
+  return { group, coreMesh, wireMesh, ring1, ring2, satGroup };
+}
+
+// Stage 2: 3D Enterprise Crisis Monolith & Threat Orbiters
+function build3DCrisisNode() {
+  const group = new THREE.Group();
+
+  // 1. Central Fractured Monolith
+  const monoGeo = new THREE.BoxGeometry(3.6, 4.6, 0.8);
+  const monoMat = new THREE.MeshStandardMaterial({
+    color: 0x101514,
+    emissive: 0x221111,
+    roughness: 0.4,
+    metalness: 0.9,
+  });
+  const monolith = new THREE.Mesh(monoGeo, monoMat);
+  group.add(monolith);
+
+  const monoWireGeo = new THREE.EdgesGeometry(monoGeo);
+  const monoWireMat = new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 2 });
+  const monoWire = new THREE.LineSegments(monoWireGeo, monoWireMat);
+  group.add(monoWire);
+
+  // 2. 3 Orbiting Threat Cubes (Runtime, Attrition, Fraud)
+  const threats = [
+    { label: "01 RUNTIME", color: 0xef4444, x: -2.8, y: 1.2, z: 0.8 },
+    { label: "02 BURNOUT", color: 0xf59e0b, x: 2.8, y: 0.6, z: -0.8 },
+    { label: "03 FRAUD",   color: 0xe2e0c8, x: 0.0, y: -2.2, z: 1.4 },
+  ];
+
+  const threatMeshes: THREE.Mesh[] = [];
+  threats.forEach((t) => {
+    const box = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.65, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x101916,
+        emissive: t.color,
+        emissiveIntensity: 0.8,
+        wireframe: true,
+      })
+    );
+    box.position.set(t.x, t.y, t.z);
+    group.add(box);
+    threatMeshes.push(box);
+
+    // Connecting Synaptic Line to Monolith
+    group.add(jLine([[0, 0, 0], [t.x, t.y, t.z]], t.color, 0.45));
   });
 
-  ctx.font = "bold 36px monospace";
-  ctx.fillStyle = C.villaNova;
-  ctx.textAlign = "center";
-  ctx.fillText("THE ENTERPRISE CRISIS", 256, 380);
-}
-
-// Stage 3: Module 01 - Kernel Defense Syscall Towers (Umar Ahmed)
-function dKernelTowers(ctx: CanvasRenderingContext2D) {
-  ctx.strokeStyle = C.villaNova;
-  ctx.lineWidth = 6;
-  ctx.lineCap = "round";
-
-  // 3 eBPF Syscall Towers
-  for (let i = 0; i < 3; i++) {
-    const x = 70 + i * 135;
-    const h = 180 + i * 35;
-    const y = 380 - h;
-    ctx.beginPath();
-    ctx.rect(x, y, 100, h);
-    ctx.fillStyle = "rgba(78, 99, 94, 0.4)";
-    ctx.fill();
-    ctx.stroke();
-
-    // Syscall Nodes
-    ctx.beginPath();
-    ctx.arc(x + 50, y + 40, 16, 0, Math.PI * 2);
+  // 3. HUD Badge
+  const hudTex = mkTex((ctx) => {
+    ctx.textAlign = "center";
+    ctx.font = "bold 34px monospace";
+    ctx.fillStyle = "#EF4444";
+    ctx.fillText("ENTERPRISE LIABILITY CRISIS", 256, 200);
+    ctx.font = "20px monospace";
     ctx.fillStyle = C.villaNova;
-    ctx.fill();
+    ctx.fillText("SILOED RISK MATRIX", 256, 240);
+  });
+  const hudBadge = plane(hudTex, 5.0, 5.0);
+  hudBadge.position.set(0, 3.2, 0);
+  group.add(hudBadge);
+
+  return { group, monolith, threatMeshes };
+}
+
+// Stage 3: 3D eBPF Kernel Towers (Umar Ahmed)
+function build3DKernelTowers() {
+  const group = new THREE.Group();
+
+  const towers: THREE.Mesh[] = [];
+  const rings: THREE.Mesh[] = [];
+
+  // 3 Trinity Towers
+  [-2.2, 0, 2.2].forEach((x, i) => {
+    const h = 4.2 + i * 0.6;
+    const towerGeo = new THREE.CylinderGeometry(0.7, 0.85, h, 6);
+    const towerMat = new THREE.MeshStandardMaterial({
+      color: 0x101916,
+      emissive: 0x4e635e,
+      emissiveIntensity: 0.4,
+      roughness: 0.3,
+      metalness: 0.7,
+    });
+    const tower = new THREE.Mesh(towerGeo, towerMat);
+    tower.position.set(x, h / 2 - 1.5, 0);
+    group.add(tower);
+    towers.push(tower);
+
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(towerGeo),
+      new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.6, transparent: true })
+    );
+    tower.add(edges);
+
+    // Orbiting eBPF Probe Ring
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.2, 0.04, 16, 32),
+      new THREE.MeshBasicMaterial({ color: 0xa6b49e, wireframe: true })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(x, 1.5 + i * 0.4, 0);
+    group.add(ring);
+    rings.push(ring);
+  });
+
+  // HUD
+  const hudTex = mkTex((ctx) => {
+    ctx.textAlign = "center";
+    ctx.font = "bold 30px monospace";
+    ctx.fillStyle = C.villaNova;
+    ctx.fillText("MODULE 01: LINUX KERNEL DEFENSE", 256, 180);
+    ctx.font = "20px monospace";
+    ctx.fillStyle = C.sirenSong;
+    ctx.fillText("Lead: Umar Ahmed // eBPF Engine", 256, 220);
+  });
+  const hudBadge = plane(hudTex, 5.2, 5.2);
+  hudBadge.position.set(0, -2.5, 0);
+  group.add(hudBadge);
+
+  return { group, towers, rings };
+}
+
+// Stage 4: 3D AI Onboarding Vector RAG Neural Node (Syed Sirajuddin Zain)
+function build3DRagCore() {
+  const group = new THREE.Group();
+
+  // 1. Central Dodecahedron Core
+  const coreGeo = new THREE.DodecahedronGeometry(1.4, 0);
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0x162420,
+    emissive: 0xa6b49e,
+    emissiveIntensity: 0.6,
+    roughness: 0.2,
+    metalness: 0.8,
+  });
+  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+  group.add(coreMesh);
+
+  const coreEdges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(coreGeo),
+    new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.8, transparent: true })
+  );
+  group.add(coreEdges);
+
+  // 2. Double-Helix Vector Orbit Rings
+  const ring1 = new THREE.Mesh(
+    new THREE.TorusGeometry(2.4, 0.035, 16, 64),
+    new THREE.MeshBasicMaterial({ color: 0xe2e0c8, wireframe: true })
+  );
+  ring1.rotation.x = Math.PI / 4;
+  group.add(ring1);
+
+  const ring2 = new THREE.Mesh(
+    new THREE.TorusGeometry(2.4, 0.035, 16, 64),
+    new THREE.MeshBasicMaterial({ color: 0xa6b49e, wireframe: true })
+  );
+  ring2.rotation.y = Math.PI / 4;
+  group.add(ring2);
+
+  // 3. Orbiting Vector Satellites
+  const satGroup = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const sat = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe2e0c8, emissive: 0xa6b49e })
+    );
+    sat.position.set(Math.cos(angle) * 3.0, Math.sin(angle) * 3.0, (i % 2 === 0 ? 1 : -1) * 0.8);
+    satGroup.add(sat);
+    group.add(jLine([[0, 0, 0], [sat.position.x, sat.position.y, sat.position.z]], 0xa6b49e, 0.35));
   }
+  group.add(satGroup);
 
-  ctx.font = "bold 28px monospace";
-  ctx.fillStyle = C.villaNova;
-  ctx.textAlign = "center";
-  ctx.fillText("MODULE 01: LINUX KERNEL DEFENSE", 256, 430);
-  ctx.font = "20px monospace";
-  ctx.fillStyle = C.sirenSong;
-  ctx.fillText("Lead: Umar Ahmed // eBPF Engine", 256, 465);
+  // HUD
+  const hudTex = mkTex((ctx) => {
+    ctx.textAlign = "center";
+    ctx.font = "bold 28px monospace";
+    ctx.fillStyle = C.villaNova;
+    ctx.fillText("MODULE 02: AI ONBOARDING RAG", 256, 180);
+    ctx.font = "20px monospace";
+    ctx.fillStyle = C.sirenSong;
+    ctx.fillText("Lead: Syed Sirajuddin Zain // Vector Engine", 256, 220);
+  });
+  const hudBadge = plane(hudTex, 5.2, 5.2);
+  hudBadge.position.set(0, -2.6, 0);
+  group.add(hudBadge);
+
+  return { group, coreMesh, ring1, ring2, satGroup };
 }
 
-// Stage 4: Module 02 - AI Onboarding RAG Rocket (Syed Sirajuddin Zain)
-function dRagRocket(ctx: CanvasRenderingContext2D) {
-  ctx.strokeStyle = C.villaNova;
-  ctx.lineWidth = 8;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+// Stage 5: 3D Autonomous AI Audit Graph Matrix (Syed Hammad Hussain)
+function build3DAuditMatrix() {
+  const group = new THREE.Group();
 
-  // Vector Rocket Body
-  ctx.beginPath();
-  ctx.moveTo(256, 40);
-  ctx.bezierCurveTo(180, 120, 160, 260, 160, 360);
-  ctx.lineTo(352, 360);
-  ctx.bezierCurveTo(352, 260, 332, 120, 256, 40);
-  ctx.fillStyle = "rgba(166, 180, 158, 0.3)";
-  ctx.fill();
-  ctx.stroke();
+  // 1. Dual Nested Polyhedron Core
+  const octGeo = new THREE.OctahedronGeometry(1.6, 0);
+  const octMat = new THREE.MeshStandardMaterial({
+    color: 0x162420,
+    emissive: 0x818c78,
+    emissiveIntensity: 0.5,
+    roughness: 0.3,
+  });
+  const octMesh = new THREE.Mesh(octGeo, octMat);
+  group.add(octMesh);
 
-  // Vector Core Eye
-  ctx.beginPath();
-  ctx.arc(256, 180, 40, 0, Math.PI * 2);
-  ctx.fillStyle = C.villaNova;
-  ctx.fill();
+  const icoWire = new THREE.LineSegments(
+    new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(2.1, 0)),
+    new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.65, transparent: true })
+  );
+  group.add(icoWire);
 
-  ctx.font = "bold 26px monospace";
-  ctx.fillStyle = C.villaNova;
-  ctx.textAlign = "center";
-  ctx.fillText("MODULE 02: AI ONBOARDING RAG", 256, 420);
-  ctx.font = "18px monospace";
-  ctx.fillStyle = C.sirenSong;
-  ctx.fillText("Lead: Syed Sirajuddin Zain // Vector Engine", 256, 455);
-}
+  // 2. Rotating Calibrated Financial Ledger Dial
+  const dial = new THREE.Mesh(
+    new THREE.RingGeometry(2.5, 2.7, 32),
+    new THREE.MeshBasicMaterial({ color: 0xa6b49e, side: THREE.DoubleSide, wireframe: true })
+  );
+  group.add(dial);
 
-// Stage 5: Module 03 - Autonomous AI Audit Flask (Syed Hammad Hussain)
-function dAuditFlask(ctx: CanvasRenderingContext2D) {
-  ctx.strokeStyle = C.villaNova;
-  ctx.lineWidth = 8;
-  ctx.lineCap = "round";
-
-  // Flask Neck & Base
-  ctx.beginPath();
-  ctx.moveTo(200, 50);
-  ctx.lineTo(200, 150);
-  ctx.bezierCurveTo(120, 200, 80, 280, 80, 350);
-  ctx.bezierCurveTo(80, 410, 432, 410, 432, 350);
-  ctx.bezierCurveTo(432, 280, 392, 200, 312, 150);
-  ctx.lineTo(312, 50);
-  ctx.closePath();
-  ctx.fillStyle = "rgba(129, 140, 120, 0.35)";
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.font = "bold 24px monospace";
-  ctx.fillStyle = C.villaNova;
-  ctx.textAlign = "center";
-  ctx.fillText("MODULE 03: FINANCIAL AUDIT", 256, 440);
-  ctx.font = "18px monospace";
-  ctx.fillStyle = C.sirenSong;
-  ctx.fillText("Lead: Syed Hammad Hussain // Graph Core", 256, 475);
-}
-
-// Stage 6: Unified Sovereign Convergence Portal
-function dConvergencePortal(ctx: CanvasRenderingContext2D) {
-  const cx = 256, cy = 256;
-  ctx.strokeStyle = C.villaNova;
-
-  for (let r = 220; r > 20; r -= 24) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(226, 224, 200, ${0.1 + r / 400})`;
-    ctx.lineWidth = r > 160 ? 6 : 3;
-    ctx.stroke();
+  // 3. Orbiting Transaction Nodes
+  const transGroup = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.4, 0.4),
+      new THREE.MeshBasicMaterial({ color: 0xe2e0c8, wireframe: true })
+    );
+    box.position.set(Math.cos(angle) * 3.4, Math.sin(angle) * 3.4, 0);
+    transGroup.add(box);
   }
+  group.add(transGroup);
 
-  ctx.font = "bold 32px monospace";
-  ctx.fillStyle = C.villaNova;
-  ctx.textAlign = "center";
-  ctx.fillText("AELFRA CONVERGENCE", cx, cy - 10);
-  ctx.font = "18px monospace";
-  ctx.fillStyle = C.sirenSong;
-  ctx.fillText("UNIFIED SOVEREIGN CORE", cx, cy + 30);
+  // HUD
+  const hudTex = mkTex((ctx) => {
+    ctx.textAlign = "center";
+    ctx.font = "bold 28px monospace";
+    ctx.fillStyle = C.villaNova;
+    ctx.fillText("MODULE 03: FINANCIAL AUDIT", 256, 180);
+    ctx.font = "20px monospace";
+    ctx.fillStyle = C.sirenSong;
+    ctx.fillText("Lead: Syed Hammad Hussain // Graph Core", 256, 220);
+  });
+  const hudBadge = plane(hudTex, 5.2, 5.2);
+  hudBadge.position.set(0, -2.7, 0);
+  group.add(hudBadge);
+
+  return { group, octMesh, icoWire, dial, transGroup };
+}
+
+// Stage 6: 3D Unified Convergence Hyperspace Portal
+function build3DConvergencePortal() {
+  const group = new THREE.Group();
+
+  // 1. Central 3D Quantum Torus Knot
+  const knotGeo = new THREE.TorusKnotGeometry(2.2, 0.35, 128, 32, 2, 3);
+  const knotMat = new THREE.MeshStandardMaterial({
+    color: 0x162420,
+    emissive: 0x4e635e,
+    emissiveIntensity: 0.7,
+    roughness: 0.2,
+    metalness: 0.9,
+    wireframe: false,
+  });
+  const knotMesh = new THREE.Mesh(knotGeo, knotMat);
+  group.add(knotMesh);
+
+  const knotWire = new THREE.LineSegments(
+    new THREE.WireframeGeometry(knotGeo),
+    new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.4, transparent: true })
+  );
+  group.add(knotWire);
+
+  // 2. Concentric Quantum Portal Rings
+  const rings: THREE.Mesh[] = [];
+  [3.6, 4.8, 6.0].forEach((r, i) => {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(r, 0.04, 16, 64),
+      new THREE.MeshBasicMaterial({ color: i === 1 ? 0xe2e0c8 : 0xa6b49e, wireframe: true })
+    );
+    group.add(ring);
+    rings.push(ring);
+  });
+
+  // HUD
+  const hudTex = mkTex((ctx) => {
+    ctx.textAlign = "center";
+    ctx.font = "bold 34px monospace";
+    ctx.fillStyle = C.villaNova;
+    ctx.fillText("AELFRA CONVERGENCE", 256, 180);
+    ctx.font = "20px monospace";
+    ctx.fillStyle = C.sirenSong;
+    ctx.fillText("UNIFIED SOVEREIGN CORE", 256, 220);
+  });
+  const hudBadge = plane(hudTex, 6.0, 6.0);
+  hudBadge.position.set(0, -3.2, 0);
+  group.add(hudBadge);
+
+  return { group, knotMesh, knotWire, rings };
 }
 
 // Camera Path Keyframes along Z axis
@@ -281,25 +490,11 @@ const KEYS: Key[] = [
   { t: 0.48, cz: -95,  cy: 2.4, cx: 0.3,  lz: -115, ly: 1.5, lx: 0, stage: 3 },
   { t: 0.65, cz: -135, cy: 2.4, cx: -0.3, lz: -155, ly: 1.5, lx: 0, stage: 4 },
   { t: 0.82, cz: -175, cy: 2.6, cx: 0,    lz: -195, ly: 1.8, lx: 0, stage: 5 },
-  { t: 1.00, cz: -215, cy: 2.2, cx: 0,    lz: -245, ly: 1.0, lx: 0, stage: 5 },
+  { t: 1.00, cz: -230, cy: 2.4, cx: 0,    lz: -260, ly: 1.8, lx: 0, stage: 5 },
 ];
 
-/**
- * Scroll-progress target (0..1 of the hero wrapper) for each of the 6 stages.
- * Derived from the camera keyframes so the HUD dots land exactly on a stage,
- * nudged slightly past the boundary so the stage reliably activates.
- */
-export const STAGE_SCROLL_TARGETS: number[] = (() => {
-  const targets: number[] = [];
-  for (let s = 0; s < 6; s++) {
-    const key = KEYS.find((k) => k.stage === s);
-    targets.push(key ? Math.min(1, key.t + (s === 0 ? 0 : 0.02)) : 1);
-  }
-  return targets;
-})();
-
-function easeInOut(t: number) {
-  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+function easeInOut(k: number) {
+  return 0.5 * (1 - Math.cos(Math.PI * k));
 }
 
 function samplePath(p: number) {
@@ -327,8 +522,6 @@ function samplePath(p: number) {
 export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // The scene must be built exactly once. The stage callback is read through
-  // a ref so a new callback identity never tears down the WebGL world.
   const onStageChangeRef = useRef(onStageChange);
   useEffect(() => {
     onStageChangeRef.current = onStageChange;
@@ -348,16 +541,21 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x090f0d);
-    scene.fog = new THREE.FogExp2(0x090f0d, 0.018);
+    scene.fog = new THREE.FogExp2(0x090f0d, 0.016);
 
     const isMobile = window.innerWidth < 768;
     const camera = new THREE.PerspectiveCamera(isMobile ? 75 : 54, window.innerWidth / window.innerHeight, 0.1, 400);
     camera.position.set(0, 2.2, 20);
 
-    scene.add(new THREE.AmbientLight(0xe2e0c8, 0.8));
-    const dl = new THREE.DirectionalLight(0x4e635e, 0.9);
-    dl.position.set(6, 12, 8);
+    // ── Lighting ────────────────────────────────────────────────────────────
+    scene.add(new THREE.AmbientLight(0xe2e0c8, 0.9));
+    const dl = new THREE.DirectionalLight(0xe2e0c8, 1.2);
+    dl.position.set(8, 14, 10);
     scene.add(dl);
+
+    const pointLight = new THREE.PointLight(0x4e635e, 2.5, 30);
+    pointLight.position.set(0, 3, 0);
+    scene.add(pointLight);
 
     const G = new THREE.Group();
     scene.add(G);
@@ -394,30 +592,35 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       G.add(sprite);
     });
 
-    // ── 6 Stage Checkpoint Meshes ─────────────────────────────────────────
-    const shieldMesh = plane(mkTex(dShield), 4.2, 4.2);
-    shieldMesh.position.set(0, 0.8, -6);
-    G.add(shieldMesh);
+    // ── Build 6 Stage 3D Models ───────────────────────────────────────────
+    const shield3D = build3DShield();
+    shield3D.group.position.set(0, 1.2, -6);
+    G.add(shield3D.group);
 
-    const crisisMesh = plane(mkTex(dCrisisHouse), 7.2, 7.2);
-    crisisMesh.position.set(0, 2.0, -45);
-    G.add(crisisMesh);
+    const crisis3D = build3DCrisisNode();
+    crisis3D.group.position.set(0, 1.8, -45);
+    G.add(crisis3D.group);
 
-    const kernelMesh = plane(mkTex(dKernelTowers), 6.8, 6.8);
-    kernelMesh.position.set(-3.5, 1.8, -85);
-    G.add(kernelMesh);
+    const kernel3D = build3DKernelTowers();
+    kernel3D.group.position.set(-3.5, 1.6, -85);
+    G.add(kernel3D.group);
 
-    const ragMesh = plane(mkTex(dRagRocket), 6.5, 6.5);
-    ragMesh.position.set(3.5, 1.8, -125);
-    G.add(ragMesh);
+    const rag3D = build3DRagCore();
+    rag3D.group.position.set(3.5, 1.8, -125);
+    G.add(rag3D.group);
 
-    const auditMesh = plane(mkTex(dAuditFlask), 6.5, 6.5);
-    auditMesh.position.set(-3.2, 1.8, -165);
-    G.add(auditMesh);
+    const audit3D = build3DAuditMatrix();
+    audit3D.group.position.set(-3.2, 1.8, -165);
+    G.add(audit3D.group);
 
-    const portalMesh = plane(mkTex(dConvergencePortal), 8.5, 8.5);
-    portalMesh.position.set(0, 2.0, -215);
-    G.add(portalMesh);
+    const portal3D = build3DConvergencePortal();
+    portal3D.group.position.set(0, 2.0, -215);
+    G.add(portal3D.group);
+
+    // ── Ambient Particle Field ──────────────────────────────────────────
+    const isMobileParticles = window.innerWidth < 768;
+    const particleField = buildParticleField(isMobileParticles ? 220 : 480);
+    G.add(particleField.points);
 
     // ── Side Beacons along the path ──────────────────────────────────────
     for (let z = 0; z > -240; z -= 14) {
@@ -432,6 +635,13 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
     let currentStage = 0;
     let heroActive = true;
 
+    const mouse = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
+    function onMouseMove(e: MouseEvent) {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = (e.clientY / window.innerHeight) * 2 - 1;
+    }
+    if (!reduced) window.addEventListener("mousemove", onMouseMove, { passive: true });
+
     const st = ScrollTrigger.create({
       trigger: wrapper,
       start: "top top",
@@ -444,12 +654,11 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
         heroActive = self.isActive;
       },
     });
-    // The hero starts at scroll 0, so it is active on load even before the
-    // first toggle fires.
     heroActive = true;
 
     let raf = 0;
     const timer = new THREE.Timer();
+    const particlePos = particleField.geo.attributes.position as THREE.BufferAttribute;
 
     function animate() {
       raf = requestAnimationFrame(animate);
@@ -457,34 +666,80 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       const dt = Math.min(timer.getDelta(), 0.05);
       const T = timer.getElapsed();
 
-      // Skip rendering entirely while the hero is scrolled out of view and
-      // the camera has settled — saves GPU for the DOM sections below.
       const settled = Math.abs(progress.raw - progress.smooth) < 0.0005;
       if (!heroActive && settled) return;
 
       progress.smooth += (progress.raw - progress.smooth) * (reduced ? 1 : 1 - Math.exp(-dt * 5));
 
+      mouse.smoothX += (mouse.x - mouse.smoothX) * (1 - Math.exp(-dt * 4));
+      mouse.smoothY += (mouse.y - mouse.smoothY) * (1 - Math.exp(-dt * 4));
+
       const cam = samplePath(progress.smooth);
       const sway = reduced ? 0 : Math.sin(T * 0.25) * 0.18;
-      camera.position.set(cam.cx + sway, cam.cy, cam.cz);
-      camera.lookAt(cam.lx + sway * 0.3, cam.ly, cam.lz);
+      const parallaxX = reduced ? 0 : mouse.smoothX * 0.7;
+      const parallaxY = reduced ? 0 : -mouse.smoothY * 0.35;
+      camera.position.set(cam.cx + sway + parallaxX, cam.cy + parallaxY, cam.cz);
+      camera.lookAt(cam.lx + sway * 0.3 + parallaxX * 1.4, cam.ly + parallaxY * 1.2, cam.lz);
 
       if (cam.stage !== currentStage) {
         currentStage = cam.stage;
         onStageChangeRef.current?.(currentStage);
       }
 
+      // ── Animate 3D Models in Real Time ──────────────────────────────────
       if (!reduced) {
-        shieldMesh.position.y = 0.8 + Math.sin(T * 0.6) * 0.06;
-        shieldMesh.rotation.z = Math.sin(T * 0.3) * 0.02;
+        // Stage 1: Shield rotations
+        shield3D.coreMesh.rotation.y = T * 0.4;
+        shield3D.wireMesh.rotation.y = -T * 0.3;
+        shield3D.ring1.rotation.z = T * 0.6;
+        shield3D.ring2.rotation.x = -T * 0.5;
+        shield3D.satGroup.rotation.z = T * 0.35;
 
-        crisisMesh.position.y = 2.0 + Math.sin(T * 0.5 + 1) * 0.05;
+        // Stage 2: Crisis Monolith pulse & threat satellites
+        crisis3D.monolith.rotation.y = Math.sin(T * 0.3) * 0.1;
+        crisis3D.threatMeshes.forEach((m, idx) => {
+          m.rotation.x = T * (0.8 + idx * 0.2);
+          m.rotation.y = T * 0.6;
+          m.position.y += Math.sin(T * 2 + idx) * 0.003;
+        });
 
-        kernelMesh.position.y = 1.8 + Math.sin(T * 0.7 + 2) * 0.08;
-        ragMesh.position.y = 1.8 + Math.sin(T * 0.8 + 3) * 0.1;
-        auditMesh.position.y = 1.8 + Math.sin(T * 0.6 + 4) * 0.07;
+        // Stage 3: Kernel towers rings scanning
+        kernel3D.rings.forEach((r, idx) => {
+          r.rotation.z = T * (0.8 + idx * 0.3);
+          r.position.y = 1.4 + Math.sin(T * 1.5 + idx) * 0.6;
+        });
 
-        portalMesh.rotation.z = T * 0.08;
+        // Stage 4: RAG Core polyhedral spin & orbiting satellites
+        rag3D.coreMesh.rotation.x = T * 0.5;
+        rag3D.coreMesh.rotation.y = T * 0.7;
+        rag3D.ring1.rotation.z = T * 0.6;
+        rag3D.ring2.rotation.x = -T * 0.6;
+        rag3D.satGroup.rotation.z = T * 0.4;
+
+        // Stage 5: Audit Matrix dual spin & dial
+        audit3D.octMesh.rotation.y = T * 0.5;
+        audit3D.icoWire.rotation.x = -T * 0.3;
+        audit3D.dial.rotation.z = T * 0.25;
+        audit3D.transGroup.rotation.z = -T * 0.35;
+
+        // Stage 6: Quantum Portal Knot continuous warp
+        portal3D.knotMesh.rotation.x = T * 0.4;
+        portal3D.knotMesh.rotation.y = T * 0.6;
+        portal3D.knotWire.rotation.x = T * 0.4;
+        portal3D.knotWire.rotation.y = T * 0.6;
+        portal3D.rings[0].rotation.z = T * 0.5;
+        portal3D.rings[1].rotation.x = -T * 0.4;
+        portal3D.rings[2].rotation.y = T * 0.3;
+      }
+
+      // Drift particle field forward gently
+      if (!reduced) {
+        const arr = particlePos.array as Float32Array;
+        for (let i = 0; i < particleField.speeds.length; i++) {
+          arr[i * 3 + 2] += particleField.speeds[i] * dt * 3.5;
+          if (arr[i * 3 + 2] > 18) arr[i * 3 + 2] = -250;
+        }
+        particlePos.needsUpdate = true;
       }
 
       renderer.render(scene, camera);
@@ -492,8 +747,7 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
     animate();
 
     function onResize() {
-      const isMobile = window.innerWidth < 768;
-      camera.fov = isMobile ? 75 : 54;
+      if (!camera || !renderer) return;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -504,10 +758,15 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
+      if (!reduced) window.removeEventListener("mousemove", onMouseMove);
       st.kill();
-      // Free every GPU resource this scene allocated.
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Sprite) {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.Sprite ||
+          obj instanceof THREE.Points
+        ) {
           obj.geometry?.dispose?.();
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach((mat: THREE.Material & { map?: THREE.Texture | null }) => {
@@ -519,8 +778,6 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       timer.dispose();
       renderer.dispose();
     };
-    // Build once on mount — everything dynamic flows through refs above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />;

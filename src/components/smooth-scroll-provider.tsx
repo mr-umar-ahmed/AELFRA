@@ -56,6 +56,10 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     gsap.ticker.add(onTick);
     gsap.ticker.lagSmoothing(0);
 
+    const refreshTimer = setTimeout(() => {
+      ScrollTrigger.refresh();
+    }, 150);
+
     return () => {
       if (rafCallback.current) gsap.ticker.remove(rafCallback.current);
       instance.destroy();

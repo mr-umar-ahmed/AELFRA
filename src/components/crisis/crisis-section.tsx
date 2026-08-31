@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { useScene } from "@/lib/use-scene";
+import { ScrollTrigger } from "@/lib/gsap";
 import { IconAttritionDrop, IconLedgerCrack, IconShieldAlert } from "@/components/icons";
 
 const PANELS = [
@@ -67,14 +68,7 @@ export function CrisisSection() {
     const section = sectionRef.current;
     if (!track || !viewport || !section) return;
 
-    gsap.from(".crisis-intro > *", {
-      opacity: 0,
-      y: 32,
-      duration: 0.9,
-      ease: "expo.out",
-      stagger: 0.08,
-      scrollTrigger: { trigger: section, start: "top 75%" },
-    });
+    ScrollTrigger.refresh();
 
     if (reduced) {
       gsap.set(track, { x: 0 });
@@ -84,23 +78,33 @@ export function CrisisSection() {
     const getScrollAmount = () =>
       Math.max(0, track.scrollWidth - viewport.clientWidth);
 
+    // Setup parallax depth elements
+    const depthElements = gsap.utils.toArray<HTMLElement>(".depth-layer");
+
     gsap.to(track, {
       x: () => -getScrollAmount(),
       ease: "none",
       scrollTrigger: {
         trigger: section,
         start: "top top",
-        end: () => `+=${getScrollAmount() + window.innerHeight * 0.6}`,
-        scrub: 0.6,
+        end: () => `+=${getScrollAmount() + window.innerHeight * 0.5}`,
+        scrub: 0.8,
         pin: true,
         invalidateOnRefresh: true,
         onUpdate: (self) => {
-          if (!counterRef.current) return;
-          const idx = Math.min(
-            PANELS.length,
-            Math.max(1, Math.round(self.progress * PANELS.length) || 1)
-          );
-          counterRef.current.textContent = String(idx).padStart(2, "0");
+          if (counterRef.current) {
+            const idx = Math.min(
+              PANELS.length,
+              Math.max(1, Math.round(self.progress * PANELS.length) || 1)
+            );
+            counterRef.current.textContent = String(idx).padStart(2, "0");
+          }
+
+          // Depth transitions (parallax)
+          depthElements.forEach((el) => {
+            const depth = parseFloat(el.dataset.depth || "0.2");
+            gsap.set(el, { x: self.progress * getScrollAmount() * depth });
+          });
         },
       },
     });
@@ -143,11 +147,18 @@ export function CrisisSection() {
           {/* Horizontally-scrolling panel track */}
           <div
             ref={trackViewportRef}
-            className="relative col-span-1 h-[64vh] overflow-hidden md:col-span-8 md:h-[70vh]"
+            className="relative col-span-1 h-[64vh] overflow-hidden md:col-span-8 md:h-[70vh] perspective-[1000px]"
           >
+            {/* Background Depth Layers */}
+            <div className="absolute inset-0 pointer-events-none z-0 opacity-20 hidden md:block">
+              <div data-depth="0.1" className="depth-layer absolute top-[10%] left-[20%] w-64 h-64 bg-siren-song/10 rounded-full blur-3xl mix-blend-screen" />
+              <div data-depth="-0.15" className="depth-layer absolute top-[40%] left-[60%] w-96 h-32 border border-line-hi/30 rounded-2xl transform -rotate-12" />
+              <div data-depth="0.3" className="depth-layer absolute bottom-[20%] left-[80%] font-mono text-[10rem] text-line-hi leading-none font-bold mix-blend-overlay">0X</div>
+            </div>
+
             <div
               ref={trackRef}
-              className="flex h-full items-stretch gap-6 will-change-transform"
+              className="flex h-full items-stretch gap-6 will-change-transform z-10 relative"
             >
               {PANELS.map((p) => (
                 <article

@@ -21,6 +21,8 @@ export const metadata: Metadata = {
     "An Awwwards-inspired cinematic platform unifying Linux Kernel Sandbox Runtime Defense, Enterprise AI Onboarding, and Autonomous AI Financial Audit under a single sovereign microservices architecture.",
 };
 
+import { ThemeProvider } from "@/components/theme-provider";
+
 export default function RootLayout({
   children,
 }: {
@@ -31,8 +33,10 @@ export default function RootLayout({
       lang="en"
       className={`${geist.variable} ${jetbrainsMono.variable} h-full bg-abyssal antialiased`}
     >
-      <body className="min-h-full bg-abyssal text-foreground selection:bg-ocean-deep selection:text-villa-nova">
-        <SmoothScrollProvider>{children}</SmoothScrollProvider>
+      <body className="min-h-full bg-abyssal text-foreground selection:bg-ocean-deep selection:text-villa-nova transition-colors duration-500">
+        <ThemeProvider>
+          <SmoothScrollProvider>{children}</SmoothScrollProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

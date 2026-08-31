@@ -25,7 +25,7 @@ export function useScene(
 
     const ctx = gsap.context(() => {
       cleanup = setup({ gsap, ScrollTrigger, reduced });
-    }, ref);
+    }, ref.current);
 
     return () => {
       if (typeof cleanup === "function") cleanup();
