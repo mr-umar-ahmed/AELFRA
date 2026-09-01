@@ -2,22 +2,70 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useLenis } from "@/components/smooth-scroll-provider";
-import { useScene } from "@/lib/use-scene";
-import { ScrollTrigger } from "@/lib/gsap";
 import { HeroCanvas, STAGE_SCROLL_TARGETS } from "./hero-canvas";
 
-const STAGES = [
-  { id: "01", name: "SOVEREIGN SENTINEL", label: "PROLOGUE" },
-  { id: "02", name: "ENTERPRISE CRISIS", label: "THE CRISIS" },
-  { id: "03", name: "AELFRA AEGIS (KERNEL)", label: "MODULE 01" },
-  { id: "04", name: "AI ONBOARDING RAG", label: "MODULE 02" },
-  { id: "05", name: "AUTONOMOUS AI AUDIT", label: "MODULE 03" },
-  { id: "06", name: "UNIFIED CONVERGENCE", label: "EPILOGUE" },
+type Stage = {
+  id: string;
+  name: string;
+  label: string;
+  statement: string;
+  descriptors: string[];
+  meta: string;
+};
+
+const STAGES: Stage[] = [
+  {
+    id: "01",
+    name: "SOVEREIGN SENTINEL",
+    label: "PROLOGUE",
+    statement: "Runtime defense begins below the application layer, before a threat becomes behavior.",
+    descriptors: ["AUTONOMOUS PERIMETER", "KERNEL TELEMETRY", "CONTINUOUS VERIFICATION"],
+    meta: "PERIMETER NODES: 7 SYNCED",
+  },
+  {
+    id: "02",
+    name: "ENTERPRISE CRISIS",
+    label: "THE CRISIS",
+    statement: "One dependency graph, three failure domains, no isolation between them.",
+    descriptors: ["RUNTIME INSTABILITY", "WORKFORCE ATTRITION", "TRANSACTION FRAUD"],
+    meta: "ACTIVE THREAT DOMAINS: 3",
+  },
+  {
+    id: "03",
+    name: "AELFRA AEGIS (KERNEL)",
+    label: "MODULE 01",
+    statement: "Every syscall becomes a defensible signal, observed without slowing the system it protects.",
+    descriptors: ["SYSCALL INTERCEPTION", "eBPF OBSERVABILITY", "PROTECTED KERNEL BOUNDARY"],
+    meta: "LEAD: UMAR AHMED // eBPF ENGINE",
+  },
+  {
+    id: "04",
+    name: "AI ONBOARDING RAG",
+    label: "MODULE 02",
+    statement: "A repository stops being files and becomes structured, retrievable context.",
+    descriptors: ["EMBEDDING PIPELINE", "VECTOR SPACE", "CONTEXT ASSEMBLY"],
+    meta: "LEAD: SYED SIRAJUDDIN ZAIN // VECTOR ENGINE",
+  },
+  {
+    id: "05",
+    name: "AUTONOMOUS AI AUDIT",
+    label: "MODULE 03",
+    statement: "Audit becomes continuous computation, traversing the ledger instead of sampling it.",
+    descriptors: ["ENTITY GRAPH", "ANOMALY PROPAGATION", "AUTONOMOUS VERIFICATION"],
+    meta: "LEAD: SYED HAMMAD HUSSAIN // GRAPH CORE",
+  },
+  {
+    id: "06",
+    name: "UNIFIED CONVERGENCE",
+    label: "EPILOGUE",
+    statement: "Perimeter, kernel, retrieval, and audit converge into one sovereign runtime.",
+    descriptors: ["KERNEL + VECTOR + AUDIT", "UNIFIED TELEMETRY", "SOVEREIGN CORE"],
+    meta: "SUBSYSTEMS SYNCHRONIZED: 4/4",
+  },
 ];
 
 export function HeroSection() {
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const headlineRef = useRef<HTMLHeadingElement>(null);
   const [activeStage, setActiveStage] = useState(0);
   const lenis = useLenis();
 
@@ -40,66 +88,7 @@ export function HeroSection() {
     }
   }
 
-  useScene(wrapperRef, ({ gsap, reduced }) => {
-    ScrollTrigger.refresh();
-
-    if (!reduced && headlineRef.current) {
-      // 1. Headline Scroll-Velocity Stretch
-      const scaleSetter = gsap.quickSetter(headlineRef.current, "scaleY");
-      const clampScale = gsap.utils.clamp(0.98, 1.06);
-
-      ScrollTrigger.create({
-        trigger: wrapperRef.current,
-        start: "top top",
-        end: "bottom bottom",
-        onUpdate: (self) => {
-          const velocity = self.getVelocity();
-          const targetScale = clampScale(1 + Math.abs(velocity / 10000));
-          const tracking = gsap.utils.clamp(-0.02, 0.04, Math.abs(velocity) / 25000);
-
-          gsap.to(headlineRef.current, {
-            letterSpacing: `${tracking}em`,
-            duration: 0.4,
-            ease: "power2.out",
-            overwrite: "auto",
-          });
-
-          scaleSetter(targetScale);
-        },
-      });
-
-      // 2. Stage 0 Morph: Headline scales up & disperses as fly-through begins
-      gsap.to(".hero-intro-content", {
-        scale: 1.15,
-        opacity: 0,
-        filter: "blur(6px)",
-        ease: "power2.inOut",
-        scrollTrigger: {
-          trigger: wrapperRef.current,
-          start: "top top",
-          end: "top -12%",
-          scrub: 0.8,
-        },
-      });
-
-      // 3. Section Zoom-Through Portal Transition at end of Hero journey
-      gsap.fromTo(
-        ".hero-exit-portal",
-        { scale: 0.4, opacity: 0 },
-        {
-          scale: 3.2,
-          opacity: 0.95,
-          ease: "power2.in",
-          scrollTrigger: {
-            trigger: wrapperRef.current,
-            start: "bottom -80%",
-            end: "bottom bottom",
-            scrub: 0.6,
-          },
-        }
-      );
-    }
-  });
+  const current = STAGES[activeStage] ?? STAGES[0];
 
   return (
     <section
@@ -132,7 +121,7 @@ export function HeroSection() {
 
         {/* Hero Title & Opening CTA Overlay (Stage 0) */}
         <div
-          className={`hero-intro-content pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-4 sm:px-6 text-center transition-opacity duration-700 ${
+          className={`pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-4 sm:px-6 text-center transition-opacity duration-700 ${
             activeStage === 0 ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -141,10 +130,7 @@ export function HeroSection() {
             <span className="truncate text-[8px] sm:text-[11.5px]">SOVEREIGN INTELLIGENCE PLATFORM</span>
           </div>
 
-          <h1
-            ref={headlineRef}
-            className="display-hero text-villa-nova tracking-tighter drop-shadow-[0_10px_35px_rgba(0,0,0,0.8)] will-change-transform select-none"
-          >
+          <h1 className="display-hero text-villa-nova tracking-tighter drop-shadow-[0_10px_35px_rgba(0,0,0,0.8)]">
             AELFRA
           </h1>
 
@@ -170,9 +156,39 @@ export function HeroSection() {
           </button>
         </div>
 
-        {/* Section Zoom-Through Portal Overlay (Activated near hero exit) */}
-        <div className="hero-exit-portal pointer-events-none absolute inset-0 z-10 flex items-center justify-center opacity-0">
-          <div className="h-72 w-72 rounded-full border border-siren-song/50 bg-ocean-deep/20 backdrop-blur-md shadow-[0_0_120px_rgba(78,99,94,0.6)]" />
+        {/* Stage Caption — per-stage technical context. Sits low, left on
+            desktop, so it never competes with the 3D model for attention. */}
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-24 z-10 flex justify-center px-4 transition-opacity duration-700 sm:inset-x-auto sm:bottom-16 sm:left-10 sm:justify-start sm:px-0 ${
+            activeStage > 0 ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <div className="ocean-glass max-w-sm rounded-2xl border border-line-hi px-5 py-4 backdrop-blur-md">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-siren-song">
+              STAGE {current.id} // {current.label}
+            </span>
+            <h2 className="mt-1.5 font-mono text-lg font-bold uppercase tracking-tight text-villa-nova sm:text-xl">
+              {current.name}
+            </h2>
+            <p className="body-editorial mt-2 text-xs text-foreground-muted sm:text-sm">
+              {current.statement}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5">
+              {current.descriptors.map((d) => (
+                <span
+                  key={d}
+                  className="font-mono text-[9px] font-bold uppercase tracking-wider text-siren-song/80 sm:text-[10px]"
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+            {current.meta && (
+              <div className="mt-2.5 border-t border-line-hi pt-2 font-mono text-[9px] uppercase tracking-wider text-siren-song/50">
+                {current.meta}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right Nav Stage Selector Dots — scoped to the hero viewport */}

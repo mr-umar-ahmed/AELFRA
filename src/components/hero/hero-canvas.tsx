@@ -12,14 +12,22 @@ const C = {
   abyssal: "#090F0D",
 };
 
-export const STAGE_SCROLL_TARGETS = [0.0, 0.15, 0.32, 0.48, 0.65, 0.82];
+// Numeric counterpart of C for Three.js color fields, which take hex
+// numbers rather than CSS strings.
+const CN = {
+  oceanDeep: 0x4e635e,
+  villaNova: 0xe2e0c8,
+  sirenSong: 0xa6b49e,
+  bigRiver: 0x818c78,
+  abyssal: 0x090f0d,
+};
 
 type Props = {
   wrapperRef: RefObject<HTMLDivElement | null>;
   onStageChange?: (stageIndex: number) => void;
 };
 
-// Texture generator helper for high-clarity HUD badges
+// Texture generator helper
 function mkTex(drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, w = 512, h = 512) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -37,7 +45,7 @@ function mkTex(drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => 
 function plane(tex: THREE.Texture, w: number, h: number, depthWrite = false) {
   return new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite })
   );
 }
 
@@ -83,7 +91,7 @@ function particleTexture() {
   }, 64, 64);
 }
 
-/** Drifting silt/plankton particle field */
+/** Drifting silt/plankton particle field — pure atmosphere, cheap to render. */
 function buildParticleField(count: number) {
   const positions = new Float32Array(count * 3);
   const speeds = new Float32Array(count);
@@ -108,377 +116,736 @@ function buildParticleField(count: number) {
   return { points, positions, speeds, geo };
 }
 
-// ── 3D Procedural Model Builders for Each Stage ─────────────────────────────
+// ── Shared System-Model Primitives ──────────────────────────────────────────
+// The six stage models are built from a small, consistent vocabulary so a
+// "node", a "connection", a "boundary" and a "signal" always mean the same
+// thing visually, no matter which stage they appear in.
 
-// Stage 1: 3D Sovereign Sentinel Aegis Gem & Orbiting Rings
-function build3DShield() {
-  const group = new THREE.Group();
+/** A solid vertex in a system graph — an entity, process, or probe point. */
+function makeNode(radius: number, color: number, opacity = 1) {
+  const geo = new THREE.IcosahedronGeometry(radius, 0);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
+  return new THREE.Mesh(geo, mat);
+}
 
-  // 1. Central 3D Icosahedron Core
-  const coreGeo = new THREE.IcosahedronGeometry(1.3, 0);
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: 0x162420,
-    emissive: 0x4e635e,
-    emissiveIntensity: 0.6,
-    roughness: 0.2,
-    metalness: 0.8,
-    wireframe: false,
-  });
-  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-  group.add(coreMesh);
+/**
+ * A closed contour — a security or computational boundary. `shape` distorts
+ * an otherwise perfect circle so a boundary can read as a defended
+ * perimeter rather than a decorative hoop. `orientation` picks whether the
+ * ring faces the camera (xy) or lies flat as a layer (xz).
+ */
+function makeContourRing(
+  radius: number,
+  segments: number,
+  color: number,
+  opacity: number,
+  shape?: (angle: number) => number,
+  orientation: "xy" | "xz" = "xy"
+) {
+  const pts: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const r = radius * (shape ? shape(a) : 1);
+    const x = Math.cos(a) * r;
+    const w = Math.sin(a) * r;
+    if (orientation === "xy") pts.push(x, w, 0);
+    else pts.push(x, 0, w);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+  return new THREE.LineLoop(geo, mat);
+}
 
-  // Wireframe lattice overlay
-  const wireGeo = new THREE.IcosahedronGeometry(1.34, 0);
-  const wireMat = new THREE.MeshBasicMaterial({
-    color: 0xe2e0c8,
-    wireframe: true,
+/** A ring of short radial ticks — instrumentation gradations, not decoration. */
+function makeTickRing(
+  radius: number,
+  count: number,
+  tickLen: number,
+  color: number,
+  opacity: number,
+  orientation: "xy" | "xz" = "xy"
+) {
+  const pts: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const cx = Math.cos(a);
+    const cw = Math.sin(a);
+    const rOuter = radius + tickLen;
+    if (orientation === "xy") {
+      pts.push(cx * radius, cw * radius, 0, cx * rOuter, cw * rOuter, 0);
+    } else {
+      pts.push(cx * radius, 0, cw * radius, cx * rOuter, 0, cw * rOuter);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+  return new THREE.LineSegments(geo, mat);
+}
+
+/** A single connection — a data pathway, dependency, or transaction edge. */
+function makeEdge(a: [number, number, number], b: [number, number, number], color: number, opacity = 0.5) {
+  return jLine([a, b], color, opacity);
+}
+
+/** A loose volumetric cluster of points — clustered knowledge or an embedding neighborhood. */
+function makePointCluster(
+  tex: THREE.Texture,
+  count: number,
+  spread: number,
+  color: number,
+  size: number,
+  opacity: number
+) {
+  const positions = new Float32Array(count * 3);
+  const jitter = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = jitter() * spread;
+    positions[i * 3 + 1] = jitter() * spread;
+    positions[i * 3 + 2] = jitter() * spread;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    map: tex,
+    color,
+    size,
     transparent: true,
-    opacity: 0.7,
+    opacity,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
   });
-  const wireMesh = new THREE.Mesh(wireGeo, wireMat);
-  group.add(wireMesh);
-
-  // 2. Concentric Orbiting Quantum Rings
-  const ring1Geo = new THREE.TorusGeometry(2.2, 0.04, 16, 64);
-  const ringMat = new THREE.MeshStandardMaterial({
-    color: 0xe2e0c8,
-    emissive: 0xa6b49e,
-    emissiveIntensity: 0.4,
-    roughness: 0.3,
-  });
-  const ring1 = new THREE.Mesh(ring1Geo, ringMat);
-  ring1.rotation.x = Math.PI / 3;
-  group.add(ring1);
-
-  const ring2Geo = new THREE.TorusGeometry(2.7, 0.03, 16, 64);
-  const ring2 = new THREE.Mesh(ring2Geo, ringMat);
-  ring2.rotation.y = Math.PI / 4;
-  group.add(ring2);
-
-  // 3. 4 Orbiting Sentinel Crystals
-  const satGroup = new THREE.Group();
-  for (let i = 0; i < 4; i++) {
-    const angle = (i / 4) * Math.PI * 2;
-    const crystalGeo = new THREE.OctahedronGeometry(0.32, 0);
-    const crystalMat = new THREE.MeshBasicMaterial({ color: 0xe2e0c8, wireframe: true });
-    const crystal = new THREE.Mesh(crystalGeo, crystalMat);
-    crystal.position.set(Math.cos(angle) * 3.2, Math.sin(angle) * 3.2, 0);
-    satGroup.add(crystal);
-  }
-  group.add(satGroup);
-
-  // 4. Floating Holographic HUD Badge
-  const hudTex = mkTex((ctx) => {
-    ctx.textAlign = "center";
-    ctx.font = "bold 34px monospace";
-    ctx.fillStyle = C.villaNova;
-    ctx.fillText("SOVEREIGN SENTINEL", 256, 200);
-    ctx.font = "bold 20px monospace";
-    ctx.fillStyle = C.sirenSong;
-    ctx.fillText("AELFRA AEGIS KERNEL BOUNDARY", 256, 240);
-  });
-  const hudBadge = plane(hudTex, 4.0, 4.0);
-  hudBadge.position.set(0, -2.4, 0);
-  group.add(hudBadge);
-
-  return { group, coreMesh, wireMesh, ring1, ring2, satGroup };
+  return new THREE.Points(geo, mat);
 }
 
-// Stage 2: 3D Enterprise Crisis Monolith & Threat Orbiters
-function build3DCrisisNode() {
-  const group = new THREE.Group();
+/**
+ * A point of light travelling a fixed path — a signal, syscall, or query in
+ * flight. `pulse: true` fades the light in and out at each pass (a ping
+ * that returns to its source); `pulse: false` loops continuously in one
+ * direction (a steady stream). Advance every frame with stepSignal.
+ */
+type Signal = {
+  sprite: THREE.Sprite;
+  points: THREE.Vector3[];
+  speed: number;
+  phase: number;
+  pulse: boolean;
+};
 
-  // 1. Central Fractured Monolith
-  const monoGeo = new THREE.BoxGeometry(3.6, 4.6, 0.8);
-  const monoMat = new THREE.MeshStandardMaterial({
-    color: 0x101514,
-    emissive: 0x221111,
-    roughness: 0.4,
-    metalness: 0.9,
+function makeSignal(
+  tex: THREE.Texture,
+  points: [number, number, number][],
+  opts: { size?: number; speed?: number; phase?: number; pulse?: boolean } = {}
+): Signal {
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
-  const monolith = new THREE.Mesh(monoGeo, monoMat);
-  group.add(monolith);
+  const sprite = new THREE.Sprite(mat);
+  const size = opts.size ?? 0.12;
+  sprite.scale.set(size, size, 1);
+  const verts = points.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  sprite.position.copy(verts[0]);
+  return {
+    sprite,
+    points: verts,
+    speed: opts.speed ?? 0.25,
+    phase: opts.phase ?? Math.random(),
+    pulse: opts.pulse ?? true,
+  };
+}
 
-  const monoWireGeo = new THREE.EdgesGeometry(monoGeo);
-  const monoWireMat = new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 2 });
-  const monoWire = new THREE.LineSegments(monoWireGeo, monoWireMat);
-  group.add(monoWire);
+function stepSignal(sig: Signal, t: number) {
+  const segments = sig.points.length - 1;
+  if (segments < 1) return;
+  const raw = (t * sig.speed + sig.phase) % 1;
+  const mat = sig.sprite.material as THREE.SpriteMaterial;
+  if (sig.pulse) {
+    const eased = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+    const scaled = eased * segments;
+    const i = Math.min(Math.floor(scaled), segments - 1);
+    sig.sprite.position.lerpVectors(sig.points[i], sig.points[i + 1], scaled - i);
+    mat.opacity = 0.15 + Math.sin(raw * Math.PI) * 0.85;
+  } else {
+    const scaled = raw * segments;
+    const i = Math.min(Math.floor(scaled), segments - 1);
+    sig.sprite.position.lerpVectors(sig.points[i], sig.points[i + 1], scaled - i);
+    mat.opacity = 0.85;
+  }
+}
 
-  // 2. 3 Orbiting Threat Cubes (Runtime, Attrition, Fraud)
-  const threats = [
-    { label: "01 RUNTIME", color: 0xef4444, x: -2.8, y: 1.2, z: 0.8 },
-    { label: "02 BURNOUT", color: 0xf59e0b, x: 2.8, y: 0.6, z: -0.8 },
-    { label: "03 FRAUD",   color: 0xe2e0c8, x: 0.0, y: -2.2, z: 1.4 },
+// ── Draw Functions (canvas-texture accents) ─────────────────────────────────
+// Used sparingly, as one ingredient among many geometric primitives — never
+// as the entire stage visual.
+
+/** A small targeting/verification reticle plate, used as a HUD-like accent
+ * on the two "core" stages that bookend the journey. */
+function dReticle(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const cx = w / 2;
+  const cy = h / 2;
+  ctx.strokeStyle = C.villaNova;
+  ctx.lineWidth = 2;
+
+  const bracket = w * 0.07;
+  const inset = w * 0.14;
+  ctx.globalAlpha = 0.85;
+  const corners: [number, number, number, number][] = [
+    [inset, inset, 1, 1],
+    [w - inset, inset, -1, 1],
+    [inset, h - inset, 1, -1],
+    [w - inset, h - inset, -1, -1],
   ];
-
-  const threatMeshes: THREE.Mesh[] = [];
-  threats.forEach((t) => {
-    const box = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.65, 0),
-      new THREE.MeshStandardMaterial({
-        color: 0x101916,
-        emissive: t.color,
-        emissiveIntensity: 0.8,
-        wireframe: true,
-      })
-    );
-    box.position.set(t.x, t.y, t.z);
-    group.add(box);
-    threatMeshes.push(box);
-
-    // Connecting Synaptic Line to Monolith
-    group.add(jLine([[0, 0, 0], [t.x, t.y, t.z]], t.color, 0.45));
+  corners.forEach(([x, y, sx, sy]) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y + bracket * sy);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + bracket * sx, y);
+    ctx.stroke();
   });
 
-  // 3. HUD Badge
-  const hudTex = mkTex((ctx) => {
-    ctx.textAlign = "center";
-    ctx.font = "bold 34px monospace";
-    ctx.fillStyle = "#EF4444";
-    ctx.fillText("ENTERPRISE LIABILITY CRISIS", 256, 200);
-    ctx.font = "20px monospace";
-    ctx.fillStyle = C.villaNova;
-    ctx.fillText("SILOED RISK MATRIX", 256, 240);
-  });
-  const hudBadge = plane(hudTex, 5.0, 5.0);
-  hudBadge.position.set(0, 3.2, 0);
-  group.add(hudBadge);
-
-  return { group, monolith, threatMeshes };
-}
-
-// Stage 3: 3D eBPF Kernel Towers (Umar Ahmed)
-function build3DKernelTowers() {
-  const group = new THREE.Group();
-
-  const towers: THREE.Mesh[] = [];
-  const rings: THREE.Mesh[] = [];
-
-  // 3 Trinity Towers
-  [-2.2, 0, 2.2].forEach((x, i) => {
-    const h = 4.2 + i * 0.6;
-    const towerGeo = new THREE.CylinderGeometry(0.7, 0.85, h, 6);
-    const towerMat = new THREE.MeshStandardMaterial({
-      color: 0x101916,
-      emissive: 0x4e635e,
-      emissiveIntensity: 0.4,
-      roughness: 0.3,
-      metalness: 0.7,
-    });
-    const tower = new THREE.Mesh(towerGeo, towerMat);
-    tower.position.set(x, h / 2 - 1.5, 0);
-    group.add(tower);
-    towers.push(tower);
-
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(towerGeo),
-      new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.6, transparent: true })
-    );
-    tower.add(edges);
-
-    // Orbiting eBPF Probe Ring
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.2, 0.04, 16, 32),
-      new THREE.MeshBasicMaterial({ color: 0xa6b49e, wireframe: true })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(x, 1.5 + i * 0.4, 0);
-    group.add(ring);
-    rings.push(ring);
-  });
-
-  // HUD
-  const hudTex = mkTex((ctx) => {
-    ctx.textAlign = "center";
-    ctx.font = "bold 30px monospace";
-    ctx.fillStyle = C.villaNova;
-    ctx.fillText("MODULE 01: LINUX KERNEL DEFENSE", 256, 180);
-    ctx.font = "20px monospace";
-    ctx.fillStyle = C.sirenSong;
-    ctx.fillText("Lead: Umar Ahmed // eBPF Engine", 256, 220);
-  });
-  const hudBadge = plane(hudTex, 5.2, 5.2);
-  hudBadge.position.set(0, -2.5, 0);
-  group.add(hudBadge);
-
-  return { group, towers, rings };
-}
-
-// Stage 4: 3D AI Onboarding Vector RAG Neural Node (Syed Sirajuddin Zain)
-function build3DRagCore() {
-  const group = new THREE.Group();
-
-  // 1. Central Dodecahedron Core
-  const coreGeo = new THREE.DodecahedronGeometry(1.4, 0);
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: 0x162420,
-    emissive: 0xa6b49e,
-    emissiveIntensity: 0.6,
-    roughness: 0.2,
-    metalness: 0.8,
-  });
-  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-  group.add(coreMesh);
-
-  const coreEdges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(coreGeo),
-    new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.8, transparent: true })
-  );
-  group.add(coreEdges);
-
-  // 2. Double-Helix Vector Orbit Rings
-  const ring1 = new THREE.Mesh(
-    new THREE.TorusGeometry(2.4, 0.035, 16, 64),
-    new THREE.MeshBasicMaterial({ color: 0xe2e0c8, wireframe: true })
-  );
-  ring1.rotation.x = Math.PI / 4;
-  group.add(ring1);
-
-  const ring2 = new THREE.Mesh(
-    new THREE.TorusGeometry(2.4, 0.035, 16, 64),
-    new THREE.MeshBasicMaterial({ color: 0xa6b49e, wireframe: true })
-  );
-  ring2.rotation.y = Math.PI / 4;
-  group.add(ring2);
-
-  // 3. Orbiting Vector Satellites
-  const satGroup = new THREE.Group();
-  for (let i = 0; i < 6; i++) {
-    const angle = (i / 6) * Math.PI * 2;
-    const sat = new THREE.Mesh(
-      new THREE.SphereGeometry(0.2, 16, 16),
-      new THREE.MeshStandardMaterial({ color: 0xe2e0c8, emissive: 0xa6b49e })
-    );
-    sat.position.set(Math.cos(angle) * 3.0, Math.sin(angle) * 3.0, (i % 2 === 0 ? 1 : -1) * 0.8);
-    satGroup.add(sat);
-    group.add(jLine([[0, 0, 0], [sat.position.x, sat.position.y, sat.position.z]], 0xa6b49e, 0.35));
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    const r1 = w * 0.33;
+    const r2 = w * (i % 4 === 0 ? 0.4 : 0.36);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+    ctx.stroke();
   }
-  group.add(satGroup);
 
-  // HUD
-  const hudTex = mkTex((ctx) => {
-    ctx.textAlign = "center";
-    ctx.font = "bold 28px monospace";
-    ctx.fillStyle = C.villaNova;
-    ctx.fillText("MODULE 02: AI ONBOARDING RAG", 256, 180);
-    ctx.font = "20px monospace";
-    ctx.fillStyle = C.sirenSong;
-    ctx.fillText("Lead: Syed Sirajuddin Zain // Vector Engine", 256, 220);
-  });
-  const hudBadge = plane(hudTex, 5.2, 5.2);
-  hudBadge.position.set(0, -2.6, 0);
-  group.add(hudBadge);
+  ctx.globalAlpha = 0.3;
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.06, cy);
+  ctx.lineTo(cx + w * 0.06, cy);
+  ctx.moveTo(cx, cy - w * 0.06);
+  ctx.lineTo(cx, cy + w * 0.06);
+  ctx.stroke();
 
-  return { group, coreMesh, ring1, ring2, satGroup };
+  ctx.globalAlpha = 1;
 }
 
-// Stage 5: 3D Autonomous AI Audit Graph Matrix (Syed Hammad Hussain)
-function build3DAuditMatrix() {
+// ── Stage System Builders ────────────────────────────────────────────────
+// Each stage is a miniature system model: a core, layered boundaries or a
+// graph of nodes, connections that mean something specific, and signals
+// that animate what the structure does rather than just how it looks.
+
+type StageRig = { group: THREE.Group; update: (t: number) => void };
+
+/**
+ * STAGE 1 — Sovereign Sentinel.
+ * A defended intelligence nucleus: a bright core inside three boundaries,
+ * with sentinel nodes orbiting on an independent horizontal ring and
+ * reporting back along thin telemetry lines. The outer boundary is
+ * deliberately non-circular — a defended perimeter, not a decorative hoop.
+ */
+function buildSentinelCore(isMobile: boolean, sharedTex: THREE.Texture): StageRig {
   const group = new THREE.Group();
 
-  // 1. Dual Nested Polyhedron Core
-  const octGeo = new THREE.OctahedronGeometry(1.6, 0);
-  const octMat = new THREE.MeshStandardMaterial({
-    color: 0x162420,
-    emissive: 0x818c78,
-    emissiveIntensity: 0.5,
-    roughness: 0.3,
-  });
-  const octMesh = new THREE.Mesh(octGeo, octMat);
-  group.add(octMesh);
+  const CORE_R = 0.42;
+  const core = makeNode(CORE_R, CN.villaNova);
+  group.add(core);
 
-  const icoWire = new THREE.LineSegments(
-    new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(2.1, 0)),
-    new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.65, transparent: true })
+  const nucleus = new THREE.Mesh(
+    new THREE.TetrahedronGeometry(0.72, 0),
+    new THREE.MeshBasicMaterial({ color: CN.sirenSong, wireframe: true, transparent: true, opacity: 0.8 })
   );
-  group.add(icoWire);
+  group.add(nucleus);
 
-  // 2. Rotating Calibrated Financial Ledger Dial
-  const dial = new THREE.Mesh(
-    new THREE.RingGeometry(2.5, 2.7, 32),
-    new THREE.MeshBasicMaterial({ color: 0xa6b49e, side: THREE.DoubleSide, wireframe: true })
-  );
-  group.add(dial);
+  const innerRing = makeContourRing(1.15, 56, CN.sirenSong, 0.55);
+  const midRing = makeContourRing(1.75, 64, CN.bigRiver, 0.4);
+  const outerBoundary = makeContourRing(2.4, 84, CN.villaNova, 0.5, (a) => 1 + Math.sin(a * 3 + 0.6) * 0.08);
+  group.add(innerRing, midRing, outerBoundary);
 
-  // 3. Orbiting Transaction Nodes
-  const transGroup = new THREE.Group();
+  const ticks = makeTickRing(2.4, isMobile ? 20 : 32, 0.14, CN.villaNova, 0.5);
+  group.add(ticks);
+
+  const reticle = plane(mkTex(dReticle, 256, 256), 1.3, 1.3);
+  reticle.position.z = 0.4;
+  group.add(reticle);
+
+  // Sentinel nodes orbit on a horizontal ring independent of the
+  // camera-facing boundaries above, so the structure reads as a volume
+  // rather than a flat emblem.
+  const orbitCount = isMobile ? 5 : 8;
+  const orbitGroup = new THREE.Group();
+  const signals: Signal[] = [];
+  for (let i = 0; i < orbitCount; i++) {
+    const a = (i / orbitCount) * Math.PI * 2;
+    const pos: [number, number, number] = [Math.cos(a) * 1.95, Math.sin(a * 2) * 0.3, Math.sin(a) * 1.95];
+    const node = makeNode(0.11, CN.sirenSong, 0.9);
+    node.position.set(...pos);
+    orbitGroup.add(node);
+    orbitGroup.add(makeEdge([0, 0, 0], pos, CN.bigRiver, 0.35));
+    const sig = makeSignal(sharedTex, [[0, 0, 0], pos], { size: 0.1, speed: 0.2 + i * 0.02, pulse: true });
+    signals.push(sig);
+    orbitGroup.add(sig.sprite);
+  }
+  group.add(orbitGroup);
+
+  // Short sensor rays piercing the outer boundary.
   for (let i = 0; i < 4; i++) {
-    const angle = (i / 4) * Math.PI * 2;
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.4, 0.4),
-      new THREE.MeshBasicMaterial({ color: 0xe2e0c8, wireframe: true })
-    );
-    box.position.set(Math.cos(angle) * 3.4, Math.sin(angle) * 3.4, 0);
-    transGroup.add(box);
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    const p1: [number, number, number] = [Math.cos(a) * 2.4, Math.sin(a) * 2.4, 0];
+    const p2: [number, number, number] = [Math.cos(a) * 2.85, Math.sin(a) * 2.85, 0];
+    group.add(makeEdge(p1, p2, CN.villaNova, 0.4));
   }
-  group.add(transGroup);
 
-  // HUD
-  const hudTex = mkTex((ctx) => {
-    ctx.textAlign = "center";
-    ctx.font = "bold 28px monospace";
-    ctx.fillStyle = C.villaNova;
-    ctx.fillText("MODULE 03: FINANCIAL AUDIT", 256, 180);
-    ctx.font = "20px monospace";
-    ctx.fillStyle = C.sirenSong;
-    ctx.fillText("Lead: Syed Hammad Hussain // Graph Core", 256, 220);
-  });
-  const hudBadge = plane(hudTex, 5.2, 5.2);
-  hudBadge.position.set(0, -2.7, 0);
-  group.add(hudBadge);
+  function update(t: number) {
+    core.scale.setScalar(CORE_R * (1 + Math.sin(t * 0.9) * 0.08));
+    nucleus.rotation.y = t * 0.3;
+    nucleus.rotation.x = t * 0.15;
+    innerRing.rotation.z = t * 0.06;
+    midRing.rotation.z = -t * 0.04;
+    outerBoundary.rotation.z = t * 0.02;
+    ticks.rotation.z = t * 0.025;
+    reticle.rotation.z = -t * 0.12;
+    orbitGroup.rotation.y = t * 0.15;
+    signals.forEach((s) => stepSignal(s, t));
+  }
 
-  return { group, octMesh, icoWire, dial, transGroup };
+  return { group, update };
 }
 
-// Stage 6: 3D Unified Convergence Hyperspace Portal
-function build3DConvergencePortal() {
+/**
+ * STAGE 2 — Enterprise Crisis.
+ * One interconnected service graph under three simultaneous threat
+ * domains. Stable edges hold steady; the three threat connections flicker
+ * and the organization's own core beats irregularly, reading as failing
+ * rather than merely decorative.
+ */
+function buildThreatNetwork(isMobile: boolean, sharedTex: THREE.Texture): StageRig {
   const group = new THREE.Group();
 
-  // 1. Central 3D Quantum Torus Knot
-  const knotGeo = new THREE.TorusKnotGeometry(2.2, 0.35, 128, 32, 2, 3);
-  const knotMat = new THREE.MeshStandardMaterial({
-    color: 0x162420,
-    emissive: 0x4e635e,
-    emissiveIntensity: 0.7,
-    roughness: 0.2,
-    metalness: 0.9,
-    wireframe: false,
+  const serviceCount = isMobile ? 5 : 7;
+  const services: THREE.Vector3[] = [];
+  for (let i = 0; i < serviceCount; i++) {
+    const a = (i / serviceCount) * Math.PI * 2;
+    const r = 1.6 + (Math.random() - 0.5) * 0.35;
+    services.push(new THREE.Vector3(Math.cos(a) * r, (Math.random() - 0.5) * 1.0, Math.sin(a) * r));
+  }
+  services.forEach((p) => {
+    const node = makeNode(0.17, CN.sirenSong, 0.95);
+    node.position.copy(p);
+    group.add(node);
   });
-  const knotMesh = new THREE.Mesh(knotGeo, knotMat);
-  group.add(knotMesh);
-
-  const knotWire = new THREE.LineSegments(
-    new THREE.WireframeGeometry(knotGeo),
-    new THREE.LineBasicMaterial({ color: 0xe2e0c8, opacity: 0.4, transparent: true })
-  );
-  group.add(knotWire);
-
-  // 2. Concentric Quantum Portal Rings
-  const rings: THREE.Mesh[] = [];
-  [3.6, 4.8, 6.0].forEach((r, i) => {
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(r, 0.04, 16, 64),
-      new THREE.MeshBasicMaterial({ color: i === 1 ? 0xe2e0c8 : 0xa6b49e, wireframe: true })
+  for (let i = 0; i < services.length; i++) {
+    const a = services[i];
+    const b = services[(i + 1) % services.length];
+    group.add(
+      makeEdge(a.toArray() as [number, number, number], b.toArray() as [number, number, number], CN.bigRiver, 0.4)
     );
+  }
+  const mid = Math.floor(services.length / 2);
+  group.add(
+    makeEdge(
+      services[0].toArray() as [number, number, number],
+      services[mid].toArray() as [number, number, number],
+      CN.bigRiver,
+      0.25
+    )
+  );
+
+  const ORG_CORE_R = 0.3;
+  const orgCore = makeNode(ORG_CORE_R, CN.villaNova);
+  group.add(orgCore);
+  group.add(makeEdge([0, 0, 0], services[0].toArray() as [number, number, number], CN.bigRiver, 0.25));
+  group.add(makeEdge([0, 0, 0], services[mid].toArray() as [number, number, number], CN.bigRiver, 0.25));
+
+  // An irregular, pressured boundary — not a clean perimeter.
+  const boundary = makeContourRing(2.5, 56, CN.bigRiver, 0.3, (a) => 1 + Math.sin(a * 5) * 0.1 + Math.sin(a * 2) * 0.05);
+  group.add(boundary);
+
+  // Three threat domains — runtime instability, workforce attrition, and
+  // transaction fraud — each attacking the nearest live service.
+  const THREAT_R = 0.24;
+  const threatAngles = [0.5, 2.4, 4.3];
+  const threatNodes: THREE.Mesh[] = [];
+  const threatEdgeMats: THREE.LineBasicMaterial[] = [];
+  const signals: Signal[] = [];
+  threatAngles.forEach((angle, i) => {
+    const pos: [number, number, number] = [Math.cos(angle) * 2.9, Math.sin(i * 1.7) * 0.7, Math.sin(angle) * 2.9];
+    const node = makeNode(THREAT_R, CN.villaNova, 0.85);
+    node.position.set(...pos);
+    threatNodes.push(node);
+    group.add(node);
+
+    let nearest = services[0];
+    services.forEach((s) => {
+      if (s.distanceTo(node.position) < nearest.distanceTo(node.position)) nearest = s;
+    });
+    const nearestArr = nearest.toArray() as [number, number, number];
+    const edge = makeEdge(pos, nearestArr, CN.villaNova, 0.5);
+    threatEdgeMats.push(edge.material as THREE.LineBasicMaterial);
+    group.add(edge);
+    signals.push(makeSignal(sharedTex, [pos, nearestArr], { size: 0.11, speed: 0.4 + i * 0.1, pulse: true }));
+
+    // Fraud reads as a faint duplicate of itself, slightly displaced — an
+    // anomalous copy rather than a distinct failure mode.
+    if (i === 2) {
+      const ghost = makeNode(THREAT_R, CN.villaNova, 0.3);
+      ghost.position.set(pos[0] + 0.2, pos[1] + 0.14, pos[2] - 0.12);
+      group.add(ghost);
+    }
+  });
+  signals.forEach((s) => group.add(s.sprite));
+
+  function update(t: number) {
+    orgCore.scale.setScalar(ORG_CORE_R * (1 + Math.sin(t * 2.6) * 0.16));
+    boundary.rotation.z = t * 0.012;
+    threatNodes.forEach((n, i) => {
+      n.scale.setScalar(THREAT_R * (1 + Math.sin(t * (6 + i * 3)) * 0.15));
+    });
+    threatEdgeMats.forEach((m, i) => {
+      m.opacity = 0.25 + Math.abs(Math.sin(t * (4 + i * 2.2))) * 0.45;
+    });
+    signals.forEach((s) => stepSignal(s, t));
+  }
+
+  return { group, update };
+}
+
+/**
+ * STAGE 3 — Aelfra Aegis (Kernel).
+ * A literal layered stack — application, syscalls, the kernel boundary,
+ * eBPF observability, and system events — with syscalls rendered as
+ * pulses travelling down fixed vertical columns through every layer, and
+ * probes on the observability layer reaching up to the boundary they
+ * watch.
+ */
+function buildKernelArchitecture(isMobile: boolean, sharedTex: THREE.Texture): StageRig {
+  const group = new THREE.Group();
+
+  type Layer = { y: number; r: number; color: number; op: number; shape?: (a: number) => number };
+  const layers: Layer[] = [
+    { y: 2.3, r: 1.1, color: CN.sirenSong, op: 0.45 },
+    { y: 1.15, r: 1.8, color: CN.bigRiver, op: 0.4 },
+    { y: 0, r: 2.4, color: CN.villaNova, op: 0.6, shape: (a) => 1 + Math.sin(a * 10) * 0.025 },
+    { y: -1.15, r: 1.8, color: CN.bigRiver, op: 0.4 },
+    { y: -2.3, r: 1.1, color: CN.sirenSong, op: 0.35 },
+  ];
+  const segs = isMobile ? 36 : 52;
+  const ringMeshes = layers.map((l) => {
+    const ring = makeContourRing(l.r, segs, l.color, l.op, l.shape, "xz");
+    ring.position.y = l.y;
     group.add(ring);
-    rings.push(ring);
+    return ring;
   });
 
-  // HUD
-  const hudTex = mkTex((ctx) => {
-    ctx.textAlign = "center";
-    ctx.font = "bold 34px monospace";
-    ctx.fillStyle = C.villaNova;
-    ctx.fillText("AELFRA CONVERGENCE", 256, 180);
-    ctx.font = "20px monospace";
-    ctx.fillStyle = C.sirenSong;
-    ctx.fillText("UNIFIED SOVEREIGN CORE", 256, 220);
-  });
-  const hudBadge = plane(hudTex, 6.0, 6.0);
-  hudBadge.position.set(0, -3.2, 0);
-  group.add(hudBadge);
+  const KERNEL_CORE_R = 0.3;
+  const kernelCore = makeNode(KERNEL_CORE_R, CN.villaNova);
+  group.add(kernelCore);
 
-  return { group, knotMesh, knotWire, rings };
+  // Syscalls: fixed vertical columns from the application layer straight
+  // down through the kernel boundary to system events.
+  const columnCount = isMobile ? 4 : 6;
+  const signals: Signal[] = [];
+  for (let i = 0; i < columnCount; i++) {
+    const a = (i / columnCount) * Math.PI * 2;
+    const top: [number, number, number] = [Math.cos(a) * 1.8, 2.3, Math.sin(a) * 1.8];
+    const bottom: [number, number, number] = [Math.cos(a) * 1.8, -2.3, Math.sin(a) * 1.8];
+    group.add(makeEdge(top, bottom, CN.bigRiver, 0.3));
+    signals.push(
+      makeSignal(sharedTex, [top, bottom], { size: 0.1, speed: 0.18 + (i % 3) * 0.06, phase: i / columnCount, pulse: false })
+    );
+  }
+  signals.forEach((s) => group.add(s.sprite));
+
+  // eBPF probes sit on the observability layer and reach up to touch the
+  // boundary they instrument.
+  const probeCount = isMobile ? 4 : 6;
+  const probes: THREE.Mesh[] = [];
+  for (let i = 0; i < probeCount; i++) {
+    const a = (i / probeCount) * Math.PI * 2 + 0.3;
+    const pos: [number, number, number] = [Math.cos(a) * 1.8, -1.15, Math.sin(a) * 1.8];
+    const probe = makeNode(0.1, CN.villaNova, 0.9);
+    probe.position.set(...pos);
+    probes.push(probe);
+    group.add(probe);
+    group.add(makeEdge(pos, [Math.cos(a) * 2.4, 0, Math.sin(a) * 2.4], CN.villaNova, 0.35));
+  }
+
+  const ticks = makeTickRing(2.4, isMobile ? 24 : 36, 0.12, CN.villaNova, 0.45, "xz");
+  group.add(ticks);
+
+  function update(t: number) {
+    kernelCore.scale.setScalar(KERNEL_CORE_R * (1 + Math.sin(t * 0.8) * 0.1));
+    ringMeshes[2].rotation.y = t * 0.06;
+    ticks.rotation.y = -t * 0.03;
+    probes.forEach((p, i) => {
+      p.scale.setScalar(0.1 * (1 + Math.sin(t * 1.6 + i) * 0.3));
+    });
+    signals.forEach((s) => stepSignal(s, t));
+  }
+
+  return { group, update };
+}
+
+/**
+ * STAGE 4 — AI Onboarding RAG.
+ * Source documents feed down into an embedding cloud; the AI core
+ * retrieves from that cloud continuously, and a feedback path carries the
+ * result back up as new context — the retrieval loop made visible.
+ */
+function buildVectorIntelligence(isMobile: boolean, sharedTex: THREE.Texture): StageRig {
+  const group = new THREE.Group();
+
+  const sourceCount = isMobile ? 4 : 6;
+  const boxGeo = new THREE.BoxGeometry(0.3, 0.4, 0.05);
+  const sourcePositions: [number, number, number][] = [];
+  for (let i = 0; i < sourceCount; i++) {
+    const spread = sourceCount > 1 ? (i / (sourceCount - 1) - 0.5) * 2.6 : 0;
+    const pos: [number, number, number] = [spread, 2.5 + Math.random() * 0.3, (Math.random() - 0.5) * 0.7];
+    sourcePositions.push(pos);
+    const doc = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: CN.sirenSong, transparent: true, opacity: 0.85 }));
+    doc.position.set(...pos);
+    doc.rotation.y = Math.random() * 0.6 - 0.3;
+    group.add(doc);
+  }
+
+  const funnel: [number, number, number] = [0, 1.0, 0];
+  const signals: Signal[] = [];
+  sourcePositions.forEach((p, i) => {
+    group.add(makeEdge(p, funnel, CN.bigRiver, 0.3));
+    signals.push(makeSignal(sharedTex, [p, funnel], { size: 0.08, speed: 0.28 + i * 0.04, pulse: false }));
+  });
+
+  const cloud = makePointCluster(sharedTex, isMobile ? 100 : 170, 1.15, CN.sirenSong, 0.13, 0.65);
+  cloud.position.set(0, 0.1, 0);
+  group.add(cloud);
+
+  const AI_CORE_R = 0.36;
+  const aiCore = makeNode(AI_CORE_R, CN.villaNova);
+  aiCore.position.set(0, -2.1, 0);
+  group.add(aiCore);
+
+  group.add(makeEdge([0, 0.1, 0], [0, -2.1, 0], CN.villaNova, 0.4));
+  signals.push(makeSignal(sharedTex, [[0, 0.1, 0], [0, -2.1, 0]], { size: 0.12, speed: 0.3, pulse: false }));
+
+  // The feedback path loops back out and up into the cloud — context
+  // returned, not just context taken.
+  const loopPts: [number, number, number][] = [
+    [0, -2.1, 0],
+    [1.0, -1.1, 0.3],
+    [1.1, -0.1, 0.1],
+    [0.55, 0.4, 0],
+  ];
+  for (let i = 0; i < loopPts.length - 1; i++) {
+    group.add(makeEdge(loopPts[i], loopPts[i + 1], CN.bigRiver, 0.3));
+  }
+  signals.push(makeSignal(sharedTex, loopPts, { size: 0.09, speed: 0.18, pulse: false }));
+
+  signals.forEach((s) => group.add(s.sprite));
+
+  function update(t: number) {
+    aiCore.scale.setScalar(AI_CORE_R * (1 + Math.sin(t * 0.7) * 0.08));
+    cloud.rotation.y = t * 0.06;
+    cloud.rotation.x = Math.sin(t * 0.15) * 0.12;
+    signals.forEach((s) => stepSignal(s, t));
+  }
+
+  return { group, update };
+}
+
+/**
+ * STAGE 5 — Autonomous AI Audit.
+ * A financial entity graph under continuous, autonomous traversal. Most
+ * relationships hold steady; two are flagged and pulse independently, and
+ * periodic verification sweeps radiate from the analysis core while two
+ * signals walk the full graph without ever stopping.
+ */
+function buildAuditGraph(isMobile: boolean, sharedTex: THREE.Texture): StageRig {
+  const group = new THREE.Group();
+
+  const ANALYSIS_CORE_R = 0.28;
+  const analysisCore = makeNode(ANALYSIS_CORE_R, CN.villaNova);
+  group.add(analysisCore);
+
+  const n = isMobile ? 8 : 12;
+  const nodePositions: THREE.Vector3[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const r = 1.8 + Math.sin(i * 2.1) * 0.5;
+    nodePositions.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(i * 1.7) * 1.0, Math.sin(a) * r));
+  }
+  nodePositions.forEach((p) => {
+    const node = makeNode(0.15, CN.sirenSong, 0.9);
+    node.position.copy(p);
+    group.add(node);
+  });
+
+  for (let i = 0; i < n; i++) {
+    const a = nodePositions[i];
+    const b = nodePositions[(i + 1) % n];
+    group.add(
+      makeEdge(a.toArray() as [number, number, number], b.toArray() as [number, number, number], CN.bigRiver, 0.3)
+    );
+  }
+  const spokeStep = Math.max(1, Math.ceil(n / 3));
+  for (let i = 0; i < n; i += spokeStep) {
+    group.add(makeEdge([0, 0, 0], nodePositions[i].toArray() as [number, number, number], CN.bigRiver, 0.15));
+  }
+
+  // Two flagged relationships, independently animated.
+  const anomalyPairs: [number, number][] = [
+    [1, Math.floor(n / 2)],
+    [3, n - 2],
+  ];
+  const edgeMats: THREE.LineBasicMaterial[] = [];
+  const anomalyHalos: THREE.LineLoop[] = [];
+  anomalyPairs.forEach(([ai, bi]) => {
+    if (ai === bi || ai >= n || bi >= n || ai < 0 || bi < 0) return;
+    const a = nodePositions[ai];
+    const b = nodePositions[bi];
+    const edge = makeEdge(a.toArray() as [number, number, number], b.toArray() as [number, number, number], CN.villaNova, 0.55);
+    edgeMats.push(edge.material as THREE.LineBasicMaterial);
+    group.add(edge);
+    const halo = makeContourRing(0.24, 24, CN.villaNova, 0.6);
+    halo.position.copy(b);
+    group.add(halo);
+    anomalyHalos.push(halo);
+  });
+
+  // Verification sweeps expanding outward from the analysis core.
+  const sweepCount = 2;
+  const SWEEP_CYCLE = 3.2;
+  const sweeps = Array.from({ length: sweepCount }, () => makeContourRing(1, 40, CN.villaNova, 0.5));
+  sweeps.forEach((s) => group.add(s));
+
+  // Two signals continuously walking the full entity cycle.
+  const cyclePoints: [number, number, number][] = [...nodePositions, nodePositions[0]].map(
+    (p) => p.toArray() as [number, number, number]
+  );
+  const signals = [
+    makeSignal(sharedTex, cyclePoints, { size: 0.11, speed: 0.09, pulse: false }),
+    makeSignal(sharedTex, cyclePoints, { size: 0.09, speed: 0.09, phase: 0.5, pulse: false }),
+  ];
+  signals.forEach((s) => group.add(s.sprite));
+
+  function update(t: number) {
+    analysisCore.scale.setScalar(ANALYSIS_CORE_R * (1 + Math.sin(t * 0.9) * 0.1));
+    anomalyHalos.forEach((h, i) => h.scale.setScalar(1 + Math.sin(t * (2 + i)) * 0.25));
+    edgeMats.forEach((m, i) => {
+      m.opacity = 0.4 + Math.abs(Math.sin(t * (1.5 + i * 0.5))) * 0.5;
+    });
+    sweeps.forEach((s, i) => {
+      const local = ((t + i * (SWEEP_CYCLE / sweepCount)) % SWEEP_CYCLE) / SWEEP_CYCLE;
+      s.scale.setScalar(Math.max(0.001, local * 2.4));
+      (s.material as THREE.LineBasicMaterial).opacity = 0.5 * (1 - local);
+    });
+    signals.forEach((s) => stepSignal(s, t));
+  }
+
+  return { group, update };
+}
+
+/**
+ * STAGE 6 — Unified Convergence.
+ * The sovereign core: perimeter, kernel, vector intelligence, and audit
+ * are each reduced to a small emblem and wired directly into one nucleus.
+ * Signal flow runs inward here, not outward — everything arrives at the
+ * core instead of radiating from it.
+ */
+function buildConvergenceCore(isMobile: boolean, sharedTex: THREE.Texture): StageRig {
+  const group = new THREE.Group();
+
+  const CORE_R = 0.6;
+  const coreInner = makeNode(CORE_R, CN.villaNova);
+  const coreOuter = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.95, 1),
+    new THREE.MeshBasicMaterial({ color: CN.sirenSong, wireframe: true, transparent: true, opacity: 0.5 })
+  );
+  group.add(coreInner, coreOuter);
+
+  const ringCount = isMobile ? 3 : 4;
+  const rings = Array.from({ length: ringCount }, (_, i) =>
+    makeContourRing(1.8 + i * 0.8, 72, i % 2 === 0 ? CN.bigRiver : CN.sirenSong, 0.32 - i * 0.03)
+  );
+  rings.forEach((r) => group.add(r));
+  const outerRingR = 1.8 + (ringCount - 1) * 0.8;
+
+  const ticks = makeTickRing(outerRingR, isMobile ? 28 : 42, 0.15, CN.villaNova, 0.4);
+  group.add(ticks);
+
+  const reticle = plane(mkTex(dReticle, 256, 256), 1.6, 1.6);
+  reticle.position.z = 0.5;
+  group.add(reticle);
+
+  // Four subsystem emblems — compressed echoes of the earlier stages —
+  // wired into the core with signals flowing inward.
+  const outerR = outerRingR + 1.0;
+  const subsystems: THREE.Group[] = [];
+  const signals: Signal[] = [];
+
+  function addSubsystem(angle: number, build: (g: THREE.Group) => void) {
+    const pos: [number, number, number] = [Math.cos(angle) * outerR, Math.sin(angle * 1.3) * 0.6, Math.sin(angle) * outerR];
+    const sub = new THREE.Group();
+    sub.position.set(...pos);
+    build(sub);
+    group.add(sub);
+    subsystems.push(sub);
+    group.add(makeEdge([0, 0, 0], pos, CN.bigRiver, 0.35));
+    signals.push(makeSignal(sharedTex, [pos, [0, 0, 0]], { size: 0.12, speed: 0.16 + subsystems.length * 0.015, pulse: false }));
+  }
+
+  // Runtime defense — a miniature perimeter.
+  addSubsystem(0.4, (g) => {
+    g.add(makeContourRing(0.35, 28, CN.villaNova, 0.6));
+    g.add(makeNode(0.12, CN.villaNova));
+  });
+  // Kernel — a miniature layered stack.
+  addSubsystem(Math.PI / 2 + 0.3, (g) => {
+    [-0.2, 0, 0.2].forEach((y) => {
+      const ring = makeContourRing(0.28, 20, CN.bigRiver, 0.5, undefined, "xz");
+      ring.position.y = y;
+      g.add(ring);
+    });
+  });
+  // Vector intelligence — a miniature embedding cluster.
+  addSubsystem(Math.PI + 0.4, (g) => {
+    g.add(makePointCluster(sharedTex, isMobile ? 18 : 28, 0.3, CN.sirenSong, 0.1, 0.7));
+    g.add(makeNode(0.09, CN.villaNova));
+  });
+  // Audit — a miniature relationship graph.
+  addSubsystem((3 * Math.PI) / 2 - 0.3, (g) => {
+    const tri: [number, number, number][] = [
+      [0.24, 0, 0],
+      [-0.12, 0, 0.2],
+      [-0.12, 0, -0.2],
+    ];
+    tri.forEach((p) => {
+      const node = makeNode(0.06, CN.sirenSong, 0.9);
+      node.position.set(...p);
+      g.add(node);
+    });
+    g.add(makeEdge(tri[0], tri[1], CN.bigRiver, 0.4));
+    g.add(makeEdge(tri[1], tri[2], CN.bigRiver, 0.4));
+    g.add(makeEdge(tri[2], tri[0], CN.bigRiver, 0.4));
+  });
+
+  signals.forEach((s) => group.add(s.sprite));
+
+  function update(t: number) {
+    coreInner.scale.setScalar(CORE_R * (1 + Math.sin(t * 0.6) * 0.06));
+    coreOuter.rotation.y = t * 0.15;
+    coreOuter.rotation.x = t * 0.08;
+    rings.forEach((r, i) => {
+      r.rotation.z = (i % 2 === 0 ? 1 : -1) * t * (0.03 + i * 0.008);
+    });
+    ticks.rotation.z = t * 0.02;
+    reticle.rotation.z = t * 0.1;
+    subsystems.forEach((s, i) => {
+      s.rotation.y = t * 0.2 + i;
+    });
+    signals.forEach((s) => stepSignal(s, t));
+  }
+
+  return { group, update };
 }
 
 // Camera Path Keyframes along Z axis
@@ -490,11 +857,25 @@ const KEYS: Key[] = [
   { t: 0.48, cz: -95,  cy: 2.4, cx: 0.3,  lz: -115, ly: 1.5, lx: 0, stage: 3 },
   { t: 0.65, cz: -135, cy: 2.4, cx: -0.3, lz: -155, ly: 1.5, lx: 0, stage: 4 },
   { t: 0.82, cz: -175, cy: 2.6, cx: 0,    lz: -195, ly: 1.8, lx: 0, stage: 5 },
-  { t: 1.00, cz: -230, cy: 2.4, cx: 0,    lz: -260, ly: 1.8, lx: 0, stage: 5 },
+  { t: 1.00, cz: -215, cy: 2.2, cx: 0,    lz: -245, ly: 1.0, lx: 0, stage: 5 },
 ];
 
-function easeInOut(k: number) {
-  return 0.5 * (1 - Math.cos(Math.PI * k));
+/**
+ * Scroll-progress target (0..1 of the hero wrapper) for each of the 6 stages.
+ * Derived from the camera keyframes so the HUD dots land exactly on a stage,
+ * nudged slightly past the boundary so the stage reliably activates.
+ */
+export const STAGE_SCROLL_TARGETS: number[] = (() => {
+  const targets: number[] = [];
+  for (let s = 0; s < 6; s++) {
+    const key = KEYS.find((k) => k.stage === s);
+    targets.push(key ? Math.min(1, key.t + (s === 0 ? 0 : 0.02)) : 1);
+  }
+  return targets;
+})();
+
+function easeInOut(t: number) {
+  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
 
 function samplePath(p: number) {
@@ -522,6 +903,8 @@ function samplePath(p: number) {
 export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  // The scene must be built exactly once. The stage callback is read through
+  // a ref so a new callback identity never tears down the WebGL world.
   const onStageChangeRef = useRef(onStageChange);
   useEffect(() => {
     onStageChangeRef.current = onStageChange;
@@ -541,21 +924,16 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x090f0d);
-    scene.fog = new THREE.FogExp2(0x090f0d, 0.016);
+    scene.fog = new THREE.FogExp2(0x090f0d, 0.018);
 
     const isMobile = window.innerWidth < 768;
     const camera = new THREE.PerspectiveCamera(isMobile ? 75 : 54, window.innerWidth / window.innerHeight, 0.1, 400);
     camera.position.set(0, 2.2, 20);
 
-    // ── Lighting ────────────────────────────────────────────────────────────
-    scene.add(new THREE.AmbientLight(0xe2e0c8, 0.9));
-    const dl = new THREE.DirectionalLight(0xe2e0c8, 1.2);
-    dl.position.set(8, 14, 10);
+    scene.add(new THREE.AmbientLight(0xe2e0c8, 0.8));
+    const dl = new THREE.DirectionalLight(0x4e635e, 0.9);
+    dl.position.set(6, 12, 8);
     scene.add(dl);
-
-    const pointLight = new THREE.PointLight(0x4e635e, 2.5, 30);
-    pointLight.position.set(0, 3, 0);
-    scene.add(pointLight);
 
     const G = new THREE.Group();
     scene.add(G);
@@ -592,30 +970,35 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       G.add(sprite);
     });
 
-    // ── Build 6 Stage 3D Models ───────────────────────────────────────────
-    const shield3D = build3DShield();
-    shield3D.group.position.set(0, 1.2, -6);
-    G.add(shield3D.group);
+    // ── 6 Stage System Models ───────────────────────────────────────────
+    // A single shared "signal" texture (a soft villa-nova dot) is reused
+    // across every travelling pulse and point cluster below, instead of
+    // baking a fresh canvas texture per instance.
+    const sharedTex = particleTexture();
 
-    const crisis3D = build3DCrisisNode();
-    crisis3D.group.position.set(0, 1.8, -45);
-    G.add(crisis3D.group);
+    const sentinel = buildSentinelCore(isMobile, sharedTex);
+    sentinel.group.position.set(0, 0.8, -6);
+    G.add(sentinel.group);
 
-    const kernel3D = build3DKernelTowers();
-    kernel3D.group.position.set(-3.5, 1.6, -85);
-    G.add(kernel3D.group);
+    const crisis = buildThreatNetwork(isMobile, sharedTex);
+    crisis.group.position.set(0, 2.0, -45);
+    G.add(crisis.group);
 
-    const rag3D = build3DRagCore();
-    rag3D.group.position.set(3.5, 1.8, -125);
-    G.add(rag3D.group);
+    const kernel = buildKernelArchitecture(isMobile, sharedTex);
+    kernel.group.position.set(-3.5, 1.8, -85);
+    G.add(kernel.group);
 
-    const audit3D = build3DAuditMatrix();
-    audit3D.group.position.set(-3.2, 1.8, -165);
-    G.add(audit3D.group);
+    const rag = buildVectorIntelligence(isMobile, sharedTex);
+    rag.group.position.set(3.5, 1.8, -125);
+    G.add(rag.group);
 
-    const portal3D = build3DConvergencePortal();
-    portal3D.group.position.set(0, 2.0, -215);
-    G.add(portal3D.group);
+    const audit = buildAuditGraph(isMobile, sharedTex);
+    audit.group.position.set(-3.2, 1.8, -165);
+    G.add(audit.group);
+
+    const convergence = buildConvergenceCore(isMobile, sharedTex);
+    convergence.group.position.set(0, 2.0, -215);
+    G.add(convergence.group);
 
     // ── Ambient Particle Field ──────────────────────────────────────────
     const isMobileParticles = window.innerWidth < 768;
@@ -635,6 +1018,8 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
     let currentStage = 0;
     let heroActive = true;
 
+    // Subtle cursor parallax — the camera leans toward the pointer, like it's
+    // looking around inside the scene. Purely additive to the scroll path.
     const mouse = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
     function onMouseMove(e: MouseEvent) {
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -654,10 +1039,27 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
         heroActive = self.isActive;
       },
     });
+    // The hero starts at scroll 0, so it is active on load even before the
+    // first toggle fires.
     heroActive = true;
 
     let raf = 0;
     const timer = new THREE.Timer();
+
+    // Stage groups indexed by stage, used to trigger a brief "arrival" pulse
+    // whenever the camera crosses into a new chapter.
+    const stageGroups = [
+      sentinel.group,
+      crisis.group,
+      kernel.group,
+      rag.group,
+      audit.group,
+      convergence.group,
+    ];
+    let pulseTarget: THREE.Object3D | null = null;
+    let pulseStart = 0;
+    const PULSE_DURATION = 0.7;
+
     const particlePos = particleField.geo.attributes.position as THREE.BufferAttribute;
 
     function animate() {
@@ -666,11 +1068,14 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       const dt = Math.min(timer.getDelta(), 0.05);
       const T = timer.getElapsed();
 
+      // Skip rendering entirely while the hero is scrolled out of view and
+      // the camera has settled — saves GPU for the DOM sections below.
       const settled = Math.abs(progress.raw - progress.smooth) < 0.0005;
       if (!heroActive && settled) return;
 
       progress.smooth += (progress.raw - progress.smooth) * (reduced ? 1 : 1 - Math.exp(-dt * 5));
 
+      // Smooth the raw mouse sample so parallax never feels twitchy.
       mouse.smoothX += (mouse.x - mouse.smoothX) * (1 - Math.exp(-dt * 4));
       mouse.smoothY += (mouse.y - mouse.smoothY) * (1 - Math.exp(-dt * 4));
 
@@ -684,62 +1089,52 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       if (cam.stage !== currentStage) {
         currentStage = cam.stage;
         onStageChangeRef.current?.(currentStage);
+        pulseTarget = stageGroups[currentStage] ?? null;
+        pulseStart = T;
       }
 
-      // ── Animate 3D Models in Real Time ──────────────────────────────────
-      if (!reduced) {
-        // Stage 1: Shield rotations
-        shield3D.coreMesh.rotation.y = T * 0.4;
-        shield3D.wireMesh.rotation.y = -T * 0.3;
-        shield3D.ring1.rotation.z = T * 0.6;
-        shield3D.ring2.rotation.x = -T * 0.5;
-        shield3D.satGroup.rotation.z = T * 0.35;
-
-        // Stage 2: Crisis Monolith pulse & threat satellites
-        crisis3D.monolith.rotation.y = Math.sin(T * 0.3) * 0.1;
-        crisis3D.threatMeshes.forEach((m, idx) => {
-          m.rotation.x = T * (0.8 + idx * 0.2);
-          m.rotation.y = T * 0.6;
-          m.position.y += Math.sin(T * 2 + idx) * 0.003;
-        });
-
-        // Stage 3: Kernel towers rings scanning
-        kernel3D.rings.forEach((r, idx) => {
-          r.rotation.z = T * (0.8 + idx * 0.3);
-          r.position.y = 1.4 + Math.sin(T * 1.5 + idx) * 0.6;
-        });
-
-        // Stage 4: RAG Core polyhedral spin & orbiting satellites
-        rag3D.coreMesh.rotation.x = T * 0.5;
-        rag3D.coreMesh.rotation.y = T * 0.7;
-        rag3D.ring1.rotation.z = T * 0.6;
-        rag3D.ring2.rotation.x = -T * 0.6;
-        rag3D.satGroup.rotation.z = T * 0.4;
-
-        // Stage 5: Audit Matrix dual spin & dial
-        audit3D.octMesh.rotation.y = T * 0.5;
-        audit3D.icoWire.rotation.x = -T * 0.3;
-        audit3D.dial.rotation.z = T * 0.25;
-        audit3D.transGroup.rotation.z = -T * 0.35;
-
-        // Stage 6: Quantum Portal Knot continuous warp
-        portal3D.knotMesh.rotation.x = T * 0.4;
-        portal3D.knotMesh.rotation.y = T * 0.6;
-        portal3D.knotWire.rotation.x = T * 0.4;
-        portal3D.knotWire.rotation.y = T * 0.6;
-        portal3D.rings[0].rotation.z = T * 0.5;
-        portal3D.rings[1].rotation.x = -T * 0.4;
-        portal3D.rings[2].rotation.y = T * 0.3;
+      // Brief arrival pulse on whichever checkpoint the camera just reached.
+      if (pulseTarget) {
+        const elapsed = T - pulseStart;
+        if (elapsed < PULSE_DURATION) {
+          const f = elapsed / PULSE_DURATION;
+          const bump = Math.sin(f * Math.PI) * 0.1;
+          pulseTarget.scale.setScalar(1 + bump);
+        } else {
+          pulseTarget.scale.setScalar(1);
+          pulseTarget = null;
+        }
       }
 
-      // Drift particle field forward gently
       if (!reduced) {
-        const arr = particlePos.array as Float32Array;
+        sentinel.group.position.y = 0.8 + Math.sin(T * 0.6) * 0.06;
+        sentinel.group.rotation.z = Math.sin(T * 0.3) * 0.02;
+        sentinel.update(T);
+
+        crisis.group.position.y = 2.0 + Math.sin(T * 0.5 + 1) * 0.05;
+        crisis.update(T);
+
+        kernel.group.position.y = 1.8 + Math.sin(T * 0.7 + 2) * 0.08;
+        kernel.update(T);
+
+        rag.group.position.y = 1.8 + Math.sin(T * 0.8 + 3) * 0.1;
+        rag.update(T);
+
+        audit.group.position.y = 1.8 + Math.sin(T * 0.6 + 4) * 0.07;
+        audit.update(T);
+
+        convergence.group.rotation.z = T * 0.08;
+        convergence.update(T);
+
+        // Drift the ambient particle field slowly past the camera, wrapping
+        // each mote back to the far distance once it passes the viewer.
         for (let i = 0; i < particleField.speeds.length; i++) {
-          arr[i * 3 + 2] += particleField.speeds[i] * dt * 3.5;
-          if (arr[i * 3 + 2] > 18) arr[i * 3 + 2] = -250;
+          let z = particlePos.getZ(i) + particleField.speeds[i] * dt * 6;
+          if (z > 20) z = -260 + Math.random() * 20;
+          particlePos.setZ(i, z);
         }
         particlePos.needsUpdate = true;
+        particleField.points.rotation.y = T * 0.004;
       }
 
       renderer.render(scene, camera);
@@ -747,7 +1142,8 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
     animate();
 
     function onResize() {
-      if (!camera || !renderer) return;
+      const isMobile = window.innerWidth < 768;
+      camera.fov = isMobile ? 75 : 54;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -760,6 +1156,7 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       window.removeEventListener("resize", onResize);
       if (!reduced) window.removeEventListener("mousemove", onMouseMove);
       st.kill();
+      // Free every GPU resource this scene allocated.
       scene.traverse((obj) => {
         if (
           obj instanceof THREE.Mesh ||
@@ -778,6 +1175,8 @@ export function HeroCanvas({ wrapperRef, onStageChange }: Props) {
       timer.dispose();
       renderer.dispose();
     };
+    // Build once on mount — everything dynamic flows through refs above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />;
