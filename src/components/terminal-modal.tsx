@@ -36,7 +36,7 @@ const STATUS_TEXT = `
   ▸ AELFRA AEGIS (eBPF)   : ONLINE (https://aelfra-aegis.vercel.app/)
   ▸ LINUX KERNEL PROBES   : ACTIVE (eBPF 6.8 ring-buffer linked)
   ▸ VECTOR RAG INDEX      : ONLINE (14,920 code chunk embeddings)
-  ▸ AUDIT GRAPH MATRIX    : VERIFIED (100% deterministic precision)
+  ▸ AUDIT GRAPH MATRIX    : VERIFIED (https://finos-suite.vercel.app/)
   ▸ DEPLOYMENT TARGET     : LOCAL PRIVATE VPC (Zero Cloud Exfiltration)
 `.trim();
 
@@ -57,6 +57,8 @@ const AUDIT_TEXT = `
   ▸ Raw LLM OCR output     : $14,289.0019 (⚠️ Floating Point Hallucination)
   ▸ Neuro-Symbolic Output  : $14,289.00 (✓ Deterministic Python Decimal Math)
   ▸ Graph Vendor Match     : Passed (0 shell company nodes)
+  Live Portal: https://finos-suite.vercel.app/
+  Source Repo: https://github.com/Mr-Hammad-codes/AI-Ca
 `.trim();
 
 const ARCHITECTS_TEXT = `
@@ -71,7 +73,9 @@ const ARCHITECTS_TEXT = `
      GitHub: https://github.com/syedsirajuddinzain
   3. Syed Hammad Hussain  - Lead Financial Intelligence & Graph Engineer (Module 03)
      LinkedIn: https://www.linkedin.com/in/syed-hammad-hussain-012607393/
+     Live App: https://finos-suite.vercel.app/
      GitHub: https://github.com/Mr-Hammad-codes
+     AI-Ca Repo: https://github.com/Mr-Hammad-codes/AI-Ca
      Contact: syedhammadhussain416@gmail.com
 `.trim();
 

@@ -21,6 +21,7 @@ export type ModuleData = {
   liveBadge?: string;
   engineerLinks?: {
     github?: string;
+    repo?: string;
     linkedin?: string;
     portfolio?: string;
     email?: string;
@@ -177,6 +178,18 @@ export function ModuleCard({
                       >
                         <IconGithub className="h-3 w-3 text-siren-song" />
                         <span>GitHub</span>
+                      </a>
+                    )}
+                    {data.engineerLinks.repo && (
+                      <a
+                        href={data.engineerLinks.repo}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-abyssal/60 border border-line px-2.5 py-1 font-mono text-[10px] text-foreground-muted hover:text-villa-nova hover:border-siren-song transition-all"
+                        title="Source Code Repository"
+                      >
+                        <IconGithub className="h-3 w-3 text-siren-song" />
+                        <span>Repo</span>
                       </a>
                     )}
                     {data.engineerLinks.linkedin && (
@@ -468,16 +481,27 @@ export function ModuleCard({
               {data.statusTag ?? `CHAPTER ${data.index} OF ${String(total).padStart(2, "0")}`}
             </span>
             {data.href ? (
-              <a
-                href={data.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-cursor="LAUNCH"
-                className="group flex items-center gap-2.5 rounded-full bg-villa-nova px-6 py-2.5 font-sans text-xs font-bold uppercase tracking-wider text-abyssal shadow-[0_0_25px_rgba(226,224,200,0.35)] transition-all hover:bg-white hover:shadow-[0_0_35px_rgba(226,224,200,0.6)]"
-              >
-                {data.cta}
-                <IconExternalLink className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </a>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onLaunchEngine?.(data.interactiveType)}
+                  data-cursor="SIMULATE"
+                  className="group flex items-center gap-2 rounded-full border border-siren-song/40 bg-abyssal-surface-hi/80 px-4 py-2.5 font-sans text-xs font-bold uppercase tracking-wider text-villa-nova hover:border-villa-nova hover:bg-ocean-deep transition-all cursor-pointer"
+                >
+                  <span>Simulate</span>
+                  <IconArrowUpRight className="h-3.5 w-3.5 text-siren-song group-hover:text-villa-nova" />
+                </button>
+                <a
+                  href={data.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-cursor="LAUNCH"
+                  className="group flex items-center gap-2.5 rounded-full bg-villa-nova px-6 py-2.5 font-sans text-xs font-bold uppercase tracking-wider text-abyssal shadow-[0_0_25px_rgba(226,224,200,0.35)] transition-all hover:bg-white hover:shadow-[0_0_35px_rgba(226,224,200,0.6)]"
+                >
+                  {data.cta}
+                  <IconExternalLink className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </a>
+              </div>
             ) : (
               <button
                 type="button"

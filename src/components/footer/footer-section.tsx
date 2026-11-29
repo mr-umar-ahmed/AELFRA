@@ -63,6 +63,16 @@ const TEAM = [
     colorName: "BIG RIVER (#818C78)",
     links: [
       {
+        label: "Finos Suite (Live)",
+        href: "https://finos-suite.vercel.app/",
+        icon: IconGlobe,
+      },
+      {
+        label: "AI-Ca Repository",
+        href: "https://github.com/Mr-Hammad-codes/AI-Ca",
+        icon: IconGithub,
+      },
+      {
         label: "GitHub (@Mr-Hammad-codes)",
         href: "https://github.com/Mr-Hammad-codes",
         icon: IconGithub,
@@ -94,6 +104,11 @@ const TEAM = [
       {
         label: "Launch Aelfra Aegis",
         href: "https://aelfra-aegis.vercel.app/",
+        icon: IconExternalLink,
+      },
+      {
+        label: "Launch Finos Suite (AI-Ca)",
+        href: "https://finos-suite.vercel.app/",
         icon: IconExternalLink,
       },
     ],

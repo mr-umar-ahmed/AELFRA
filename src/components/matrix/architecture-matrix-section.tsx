@@ -70,6 +70,7 @@ const ARCHITECTURE_DATA: ArchitectureRow[] = [
     tech: ["Neuro-Symbolic Architecture", "Deterministic Python Math", "Graph Database", "Local Policy RAG"],
     runtimeBoundary: "Deterministic Symbolic Runtime",
     precisionMetric: "100.00% Decimal Accuracy",
+    href: "https://finos-suite.vercel.app/",
     icon: IconNeuroSymbolic,
     color: "#818C78",
   },

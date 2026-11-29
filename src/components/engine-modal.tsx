@@ -170,6 +170,35 @@ export function EngineModal({ isOpen, engineType, onClose }: EngineModalProps) {
                   </a>
                 </div>
               )}
+
+              {engineType === "audit" && (
+                <div className="rounded-2xl border border-line bg-abyssal/90 p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
+                  <div>
+                    <p className="font-sans text-sm font-bold text-villa-nova">Live Production &amp; Source Repository</p>
+                    <p className="font-mono text-xs text-siren-song">Deployed on Vercel // FinTech Neuro-Symbolic Suite</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href="https://github.com/Mr-Hammad-codes/AI-Ca"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full bg-abyssal/80 border border-line px-4 py-2 font-mono text-xs font-bold text-villa-nova hover:border-siren-song"
+                    >
+                      <span>GITHUB REPO</span>
+                      <IconExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    <a
+                      href="https://finos-suite.vercel.app/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full bg-villa-nova px-4 py-2 font-mono text-xs font-bold text-abyssal hover:bg-white"
+                    >
+                      <span>LAUNCH FINOS SUITE</span>
+                      <IconExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
