@@ -46,9 +46,12 @@ const MODULES: ModuleData[] = [
     accent: "#A6B49E",
     icon: IconPulseSignal,
     interactiveType: "rag",
-    statusTag: "AIR-GAPPED VECTOR DB // 100% LOCAL PRIVACY",
+    href: "https://ai-onboarding-agent-1.onrender.com",
+    statusTag: "LIVE PRODUCTION // AIR-GAPPED VECTOR DB",
+    liveBadge: "LIVE RENDER APP",
     engineerLinks: {
       github: "https://github.com/syedsirajuddinzain",
+      live: "https://ai-onboarding-agent-1.onrender.com",
       linkedin: "https://www.linkedin.com/in/syed-sirajuddin-zain-1b582a366",
       portfolio: "https://zainportfoliooo.netlify.app",
     },

@@ -39,6 +39,16 @@ const TEAM = [
     colorName: "SIREN SONG (#A6B49E)",
     links: [
       {
+        label: "AI Onboarding Agent (Live)",
+        href: "https://ai-onboarding-agent-1.onrender.com",
+        icon: IconGlobe,
+      },
+      {
+        label: "Personal Portfolio",
+        href: "https://zainportfoliooo.netlify.app",
+        icon: IconGlobe,
+      },
+      {
         label: "GitHub (@syedsirajuddinzain)",
         href: "https://github.com/syedsirajuddinzain",
         icon: IconGithub,
@@ -47,11 +57,6 @@ const TEAM = [
         label: "LinkedIn Profile",
         href: "https://www.linkedin.com/in/syed-sirajuddin-zain-1b582a366",
         icon: IconLinkedin,
-      },
-      {
-        label: "Personal Portfolio",
-        href: "https://zainportfoliooo.netlify.app",
-        icon: IconGlobe,
       },
     ],
   },
@@ -104,6 +109,11 @@ const TEAM = [
       {
         label: "Launch Aelfra Aegis",
         href: "https://aelfra-aegis.vercel.app/",
+        icon: IconExternalLink,
+      },
+      {
+        label: "Launch Onboarding Agent",
+        href: "https://ai-onboarding-agent-1.onrender.com",
         icon: IconExternalLink,
       },
       {

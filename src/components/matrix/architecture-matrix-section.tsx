@@ -56,6 +56,7 @@ const ARCHITECTURE_DATA: ArchitectureRow[] = [
     tech: ["NLP Sentiment Analysis", "Multi-Signal Aggregation", "Vector RAG (Local)", "Predictive Risk Engine"],
     runtimeBoundary: "Isolated User Space (Local Vector DB)",
     precisionMetric: "0-100 Live Retention Scoring",
+    href: "https://ai-onboarding-agent-1.onrender.com",
     icon: IconPulseSignal,
     color: "#A6B49E",
   },

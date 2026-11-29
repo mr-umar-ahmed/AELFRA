@@ -171,6 +171,24 @@ export function EngineModal({ isOpen, engineType, onClose }: EngineModalProps) {
                 </div>
               )}
 
+              {engineType === "rag" && (
+                <div className="rounded-2xl border border-line bg-abyssal/90 p-4 flex items-center justify-between">
+                  <div>
+                    <p className="font-sans text-sm font-bold text-villa-nova">Live Production Deployment</p>
+                    <p className="font-mono text-xs text-siren-song">Deployed and verifiable on Render</p>
+                  </div>
+                  <a
+                    href="https://ai-onboarding-agent-1.onrender.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full bg-villa-nova px-4 py-2 font-mono text-xs font-bold text-abyssal hover:bg-white"
+                  >
+                    <span>LAUNCH ONBOARDING AGENT</span>
+                    <IconExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              )}
+
               {engineType === "audit" && (
                 <div className="rounded-2xl border border-line bg-abyssal/90 p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
                   <div>

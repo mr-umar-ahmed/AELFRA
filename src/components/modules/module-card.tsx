@@ -24,6 +24,7 @@ export type ModuleData = {
     repo?: string;
     linkedin?: string;
     portfolio?: string;
+    live?: string;
     email?: string;
   };
 };
@@ -214,6 +215,18 @@ export function ModuleCard({
                       >
                         <IconGlobe className="h-3 w-3 text-siren-song" />
                         <span>Portfolio</span>
+                      </a>
+                    )}
+                    {data.engineerLinks.live && (
+                      <a
+                        href={data.engineerLinks.live}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-abyssal/60 border border-line px-2.5 py-1 font-mono text-[10px] text-foreground-muted hover:text-villa-nova hover:border-siren-song transition-all"
+                        title="Live Deployment"
+                      >
+                        <IconGlobe className="h-3 w-3 text-siren-song" />
+                        <span>Live App</span>
                       </a>
                     )}
                     {data.engineerLinks.email && (

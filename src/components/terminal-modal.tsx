@@ -35,7 +35,7 @@ const STATUS_TEXT = `
 [SYSTEM TELEMETRY STATUS]
   ▸ AELFRA AEGIS (eBPF)   : ONLINE (https://aelfra-aegis.vercel.app/)
   ▸ LINUX KERNEL PROBES   : ACTIVE (eBPF 6.8 ring-buffer linked)
-  ▸ VECTOR RAG INDEX      : ONLINE (14,920 code chunk embeddings)
+  ▸ VECTOR RAG INDEX      : ONLINE (https://ai-onboarding-agent-1.onrender.com)
   ▸ AUDIT GRAPH MATRIX    : VERIFIED (https://finos-suite.vercel.app/)
   ▸ DEPLOYMENT TARGET     : LOCAL PRIVATE VPC (Zero Cloud Exfiltration)
 `.trim();
@@ -70,6 +70,7 @@ const ARCHITECTS_TEXT = `
   2. Syed Sirajuddin Zain - Lead AI & Developer Experience Architect (Module 02)
      LinkedIn: https://www.linkedin.com/in/syed-sirajuddin-zain-1b582a366
      Portfolio: https://zainportfoliooo.netlify.app
+     Live App: https://ai-onboarding-agent-1.onrender.com
      GitHub: https://github.com/syedsirajuddinzain
   3. Syed Hammad Hussain  - Lead Financial Intelligence & Graph Engineer (Module 03)
      LinkedIn: https://www.linkedin.com/in/syed-hammad-hussain-012607393/
@@ -96,6 +97,7 @@ function ragText(query: string) {
   ▸ CITATION #2 : src/components/modules/module-card.tsx:24 (Match: 94.1%)
     Snippet: "Local RAG citation explorer showing line-level code verification."
   Verification: 0 cloud API calls made. Data stayed 100% inside perimeter.
+  Live Portal: https://ai-onboarding-agent-1.onrender.com
 `.trim();
 }
 

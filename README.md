@@ -18,6 +18,7 @@ Aegis is an eBPF-powered engine providing live kernel defense monitoring. It int
 ### 🧠 Module 02: AI Onboarding RAG (Vector Engine)
 A specialized retrieval-augmented generation engine designed to ingest and make sense of complex organizational repositories. 
 - **Features:** Interactive vector RAG query selector and local repository code citation explorer.
+- 🔗 **Live Deployment:** [Launch AI Onboarding Agent](https://ai-onboarding-agent-1.onrender.com)
 
 ### 📊 Module 03: Autonomous AI Audit (Graph Core)
 A deterministic reconciliation engine built on Neuro-Symbolic architecture.
@@ -42,7 +43,7 @@ The **Aelfra Sovereign Core** integrates these three engines into a unified, zer
 | Name | Role | Socials & Links |
 | :--- | :--- | :--- |
 | **Umar Ahmed** | *Kernel Layer // Lead Systems & Security Engineer* | [LinkedIn](https://www.linkedin.com/in/umar-ahmed-93658b272?utm_source=share_via&utm_content=profile&utm_medium=member_android) <br/> [Portfolio](https://umar-s-portfolio-ten.vercel.app/) <br/> [GitHub](https://github.com/mr-umar-ahmed) |
-| **Syed Sirajuddin Zain** | *People Layer // Lead AI & Developer Experience Architect* | [LinkedIn](https://www.linkedin.com/in/syed-sirajuddin-zain-1b582a366) <br/> [Portfolio](https://zainportfoliooo.netlify.app) <br/> [GitHub](https://github.com/syedsirajuddinzain) |
+| **Syed Sirajuddin Zain** | *People Layer // Lead AI & Developer Experience Architect* | [LinkedIn](https://www.linkedin.com/in/syed-sirajuddin-zain-1b582a366) <br/> [Live App (Onboarding)](https://ai-onboarding-agent-1.onrender.com) <br/> [Portfolio](https://zainportfoliooo.netlify.app) <br/> [GitHub](https://github.com/syedsirajuddinzain) |
 | **Syed Hammad Hussain** | *Ledger Layer // Lead Financial Intelligence & Graph Engineer* | [LinkedIn](https://www.linkedin.com/in/syed-hammad-hussain-012607393/) <br/> [Live App (Finos Suite)](https://finos-suite.vercel.app/) <br/> [GitHub (AI-Ca)](https://github.com/Mr-Hammad-codes/AI-Ca) <br/> [Email](mailto:syedhammadhussain416@gmail.com) |
 
 ---
